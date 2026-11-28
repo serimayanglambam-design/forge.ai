@@ -1,1 +1,73 @@
-"""Command-line interface for ForgeAI."""
+"""Typer commands for running the factory pipeline and chatting with an agent."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import typer
+
+from forgeai import pipeline
+from forgeai.runner import load_agent
+
+app = typer.Typer(help="Build and use document-grounded assistants.")
+
+
+@app.command()
+def run(
+    brief: str = typer.Option(..., "--brief", help="What the assistant should do."),
+    docs: str = typer.Option(..., "--docs", help="Directory containing source documents."),
+    out: str = typer.Option(..., "--out", help="Directory for this factory run."),
+    interactive: bool = typer.Option(
+        False,
+        "--interactive/--non-interactive",
+        help="Ask clarifying questions in the terminal.",
+    ),
+    min_cases: int = typer.Option(
+        20,
+        "--min-cases",
+        min=0,
+        help="Minimum number of evaluation cases to retain.",
+    ),
+    max_iters: int = typer.Option(
+        3,
+        "--max-iters",
+        min=0,
+        help="Maximum optimizer iterations.",
+    ),
+) -> None:
+    """Run all factory stages and write artifacts under the requested run directory."""
+    result = pipeline.run_factory(
+        brief=brief,
+        docs_dir=docs,
+        out_dir=out,
+        interactive=interactive,
+        min_cases=min_cases,
+        max_iters=max_iters,
+    )
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@app.command()
+def chat(
+    run: str = typer.Option(..., "--run", help="Factory run directory."),
+    docs: str = typer.Option(..., "--docs", help="Directory containing source documents."),
+) -> None:
+    """Start a chat using the agent definition saved by a factory run."""
+    agent_path = Path(run) / "agent.json"
+    if not agent_path.is_file():
+        raise typer.BadParameter(f"Agent definition not found: {agent_path}")
+
+    agent = load_agent(str(agent_path), docs)
+    history: list[dict[str, Any]] = []
+    while True:
+        question = typer.prompt("You")
+        if question.strip().casefold() == "exit":
+            break
+        response = agent.answer(question, history)
+        typer.echo(response.answer)
+        if response.sources:
+            typer.echo(f"Sources: {', '.join(response.sources)}")
+        if response.refused:
+            typer.echo("REFUSED")
+        history.append({"role": "user", "content": question})
+        history.append({"role": "assistant", "content": response.answer})
