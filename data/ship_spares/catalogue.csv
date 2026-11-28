@@ -1,0 +1,16 @@
+﻿part_number,description,category,unit_price_usd,stock_qty,supplier,lead_time_days,min_order_qty
+FLT-1001,Fuel filter element 10 micron,Filters,42.50,120,MarineParts Ltd,5,2
+FLT-1002,Lube oil filter cartridge,Filters,38.90,85,MarineParts Ltd,5,2
+FLT-1003,Hydraulic return filter,Filters,61.00,0,OceanTech Supply,21,1
+GSK-2001,Cylinder head gasket set,Gaskets,215.00,14,OceanTech Supply,14,1
+GSK-2002,Exhaust manifold gasket,Gaskets,27.40,60,MarineParts Ltd,5,4
+PMP-3001,Seawater cooling pump impeller,Pumps,96.00,22,OceanTech Supply,10,1
+PMP-3002,Fuel transfer pump 24V,Pumps,310.00,3,OceanTech Supply,28,1
+PMP-3003,Bilge pump diaphragm kit,Pumps,54.75,40,MarineParts Ltd,7,1
+BRG-4001,Main shaft bearing 120mm,Bearings,480.00,6,Nordic Marine Components,35,1
+BRG-4002,Thrust bearing pad set,Bearings,355.00,0,Nordic Marine Components,42,1
+SEN-5001,Exhaust temperature sensor,Sensors,72.30,31,MarineParts Ltd,5,1
+SEN-5002,Lube oil pressure sensor,Sensors,64.80,27,MarineParts Ltd,5,1
+VLV-6001,Fuel injector valve assembly,Valves,189.00,9,OceanTech Supply,14,2
+VLV-6002,Air starting valve,Valves,247.50,4,Nordic Marine Components,30,1
+BLT-7001,V-belt set for alternator,Belts,33.20,75,MarineParts Ltd,5,2
