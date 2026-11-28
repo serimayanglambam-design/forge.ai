@@ -131,3 +131,16 @@ class IterationRecord(BaseModel):
     failed_case_ids_before: list[str]
     newly_broken_case_ids: list[str]
     newly_fixed_case_ids: list[str]
+
+class Questions(BaseModel):
+    questions: list[str]
+
+class TopicCheck(BaseModel):
+    supported: bool
+    evidence: str = ""
+    reason: str = ""
+
+class GeneratedAgent(BaseModel):
+    system_prompt: str
+    tools: list[str]
+    tool_justification: dict[str, str]

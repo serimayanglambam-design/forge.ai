@@ -1,4 +1,4 @@
-You are improving the system prompt of a document-based assistant.
+﻿You are improving the system prompt of a document-based assistant.
 
 CURRENT SYSTEM PROMPT:
 """
