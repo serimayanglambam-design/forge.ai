@@ -1,0 +1,55 @@
+{
+  "generated": 20,
+  "kept": 12,
+  "dropped": [
+    {
+      "case_id": "ans_005",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_006",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_007",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_008",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_009",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_010",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "ans_011",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "amb_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    }
+  ],
+  "kept_by_category": {
+    "answerable": 4,
+    "out_of_scope": 6,
+    "edge_ambiguous": 2,
+    "edge_multidoc": 0
+  },
+  "dropped_by_reason": {
+    "duplicate": 8
+  }
+}

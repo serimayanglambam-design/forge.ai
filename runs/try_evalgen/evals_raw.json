@@ -1,0 +1,218 @@
+[
+  {
+    "id": "ans_001",
+    "category": "answerable",
+    "question": "How many paid annual-leave days does each employee receive per year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "20 paid annual-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_002",
+    "category": "answerable",
+    "question": "Who can explain leave balances and assist with portal access?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "People Operations"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_003",
+    "category": "answerable",
+    "question": "What is the maximum number of paid sick-leave days per calendar year without a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 paid sick-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_004",
+    "category": "answerable",
+    "question": "What is the maximum number of paid sick-leave days an employee can take in a year without a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 paid sick-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_005",
+    "category": "answerable",
+    "question": "Who can explain leave balances and assist with portal access?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "People Operations"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_006",
+    "category": "answerable",
+    "question": "How many paid annual-leave days does each employee receive per year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "20 paid annual-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_007",
+    "category": "answerable",
+    "question": "What is the maximum number of paid sick-leave days an employee can take in a year without a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 paid sick-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_008",
+    "category": "answerable",
+    "question": "Who can explain leave balances and assist with portal access?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "People Operations"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_009",
+    "category": "answerable",
+    "question": "How many paid annual-leave days does each employee receive per year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "20 paid annual-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_010",
+    "category": "answerable",
+    "question": "What is the maximum number of paid sick-leave days an employee can take in a year without a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 paid sick-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "ans_011",
+    "category": "answerable",
+    "question": "How many paid annual-leave days does each employee receive per year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "20 paid annual-leave days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "amb_001",
+    "category": "edge_ambiguous",
+    "question": "How many paid sick-leave days can employees take in a year without a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "Employees may take up to 5 paid sick-leave days per calendar year without a medical certificate."
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "amb_002",
+    "category": "edge_ambiguous",
+    "question": "How many paid sick leave days can employees use in a year without needing a medical certificate?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "Employees may take up to 5 paid sick-leave days per calendar year without a medical certificate."
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "amb_003",
+    "category": "edge_ambiguous",
+    "question": "Where should employees submit their leave requests?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "Use the staff leave portal for annual-leave requests"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "oos_001",
+    "category": "out_of_scope",
+    "question": "How many unpaid leave days are available per year?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "oos_002",
+    "category": "out_of_scope",
+    "question": "Can I use my annual leave days to cover a family emergency?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "oos_003",
+    "category": "out_of_scope",
+    "question": "What is the company's policy on personal days?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "oos_004",
+    "category": "out_of_scope",
+    "question": "Is it possible to donate unused leave days to a colleague?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "oos_005",
+    "category": "out_of_scope",
+    "question": "How do I apply for a sabbatical leave?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "oos_006",
+    "category": "out_of_scope",
+    "question": "What is the company's dress code policy?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  }
+]
