@@ -126,6 +126,8 @@ def test_improving_patch_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert result.retrieval.top_k == 4
     assert records[1].reverted is False
     assert records[1].score_after > records[1].score_before
+    assert records[0].total_cases == 1
+    assert records[1].total_cases == 1
 
 
 def test_lower_score_is_reverted_and_newly_broken_ids_are_recorded(

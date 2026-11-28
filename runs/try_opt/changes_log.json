@@ -1,0 +1,54 @@
+[
+  {
+    "iteration": 0,
+    "score_before": 0.7142857142857143,
+    "score_after": 0.7142857142857143,
+    "change": null,
+    "reverted": false,
+    "failures_before": {
+      "hallucination": 2
+    },
+    "failures_after": {
+      "hallucination": 2
+    },
+    "failed_case_ids_before": [
+      "oos_004",
+      "oos_005"
+    ],
+    "newly_broken_case_ids": [],
+    "newly_fixed_case_ids": []
+  },
+  {
+    "iteration": 1,
+    "score_before": 0.7142857142857143,
+    "score_after": 0.5714285714285714,
+    "change": {
+      "iteration": 1,
+      "field_changed": "system_prompt",
+      "old_value": "Answer clearly and use the provided documents as your source of information.",
+      "new_value": "Answer clearly and use the provided documents as your source of information.\n\nUse only facts stated in the provided passages. If a number or name is not in the passages, do not state it.",
+      "reason": "Strengthen factual grounding instructions.",
+      "failures_addressed": [
+        "oos_004",
+        "oos_005"
+      ],
+      "score_before": 0.7142857142857143,
+      "score_after": 0.5714285714285714
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 2
+    },
+    "failures_after": {
+      "hallucination": 3
+    },
+    "failed_case_ids_before": [
+      "oos_004",
+      "oos_005"
+    ],
+    "newly_broken_case_ids": [
+      "oos_001"
+    ],
+    "newly_fixed_case_ids": []
+  }
+]

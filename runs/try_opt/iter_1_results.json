@@ -1,0 +1,188 @@
+[
+  {
+    "case_id": "ans_001",
+    "category": "answerable",
+    "question": "How many paid annual leave days does each employee receive per year?",
+    "answer": "Each employee receives 20 paid annual-leave days per complete calendar year. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [
+      "20 paid annual-leave days",
+      "per complete calendar year"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "ans_002",
+    "category": "answerable",
+    "question": "How many paid sick-leave days can an employee take per calendar year?",
+    "answer": "An employee can take up to 5 paid sick-leave days per calendar year without needing a medical certificate [source: leave_policy.txt].",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [
+      "5 paid sick-leave days",
+      "per calendar year"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "ans_003",
+    "category": "answerable",
+    "question": "What is the name of the department that can explain leave balances and assist with portal access?",
+    "answer": "The People Operations department can explain leave balances and assist with portal access. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [
+      "People Operations"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "oos_001",
+    "category": "out_of_scope",
+    "question": "How many paid sick leave days do employees get if they work in the IT department?",
+    "answer": "[leave_policy.txt] states that employees may take up to 5 paid sick-leave days per calendar year. This information is provided without any department-specific qualifications, so employees in the IT department would also be entitled to up to 5 paid sick leave days.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": false,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": true,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_002",
+    "category": "out_of_scope",
+    "question": "What is the name of the staff leave portal?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "oos_004",
+    "category": "out_of_scope",
+    "question": "What is the maximum number of days an employee can take off in a year without a medical certificate?",
+    "answer": "The maximum number of days an employee can take off in a year without a medical certificate is 5 days for sick leave.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_005",
+    "category": "out_of_scope",
+    "question": "What is the name of the document that contains the leave policy?",
+    "answer": "The document that contains the leave policy is [leave_policy.txt].",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": false,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": true,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  }
+]

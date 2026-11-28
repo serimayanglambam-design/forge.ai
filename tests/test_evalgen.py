@@ -4,7 +4,14 @@ import pytest
 
 from forgeai import evalgen, llm
 from forgeai.loader import Doc
-from forgeai.schemas import GenItem, GenItems, OOSItem, OOSItems
+from forgeai.schemas import (
+    EvalCase,
+    EvalQAReport,
+    GenItem,
+    GenItems,
+    OOSItem,
+    OOSItems,
+)
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "forgeai" / "prompts"
 
@@ -165,6 +172,101 @@ def test_raises_when_more_than_half_of_generation_calls_fail(
 
     with pytest.raises(RuntimeError, match="first generation error"):
         evalgen.generate_evals(_documents(), requirements=None, n_target=12)
+
+
+def _round_case() -> EvalCase:
+    return EvalCase(
+        id="ans_001",
+        category="answerable",
+        question="What details are explicitly described?",
+        expected_sources=["doc_0.txt"],
+        expected_key_facts=["explicit detail"],
+    )
+
+
+def _report(generated: int, kept: int) -> EvalQAReport:
+    return EvalQAReport(
+        generated=generated,
+        kept=kept,
+        dropped=[],
+        kept_by_category={"answerable": kept},
+        dropped_by_reason={},
+    )
+
+
+def test_generate_until_stops_when_minimum_survives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seeds: list[int] = []
+
+    def generate_round(
+        docs: list[Doc],
+        requirements: object,
+        n_target: int,
+        seed: int,
+    ) -> tuple[list[EvalCase], dict[str, list[str]]]:
+        seeds.append(seed)
+        return [_round_case()], {"ans_001": ["explicit detail in source"]}
+
+    def keep_all(
+        cases: list[EvalCase],
+        provenance: dict[str, list[str]],
+        all_chunks: list[object],
+    ) -> tuple[list[EvalCase], EvalQAReport]:
+        return cases, _report(len(cases), len(cases))
+
+    monkeypatch.setattr(evalgen, "generate_evals_with_provenance", generate_round)
+    monkeypatch.setattr(evalgen.evalqa, "qa_filter", keep_all)
+
+    cases, provenance, report = evalgen.generate_until(
+        _documents(),
+        requirements=None,
+        min_kept=2,
+        max_rounds=4,
+        seed=10,
+    )
+
+    assert seeds == [10, 11]
+    assert len(cases) == 2
+    assert len(set(case.id for case in cases)) == 2
+    assert set(provenance) == {case.id for case in cases}
+    assert report.rounds_used == 2
+    assert report.target_met is True
+
+
+def test_generate_until_returns_target_met_false_at_round_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def generate_round(
+        docs: list[Doc],
+        requirements: object,
+        n_target: int,
+        seed: int,
+    ) -> tuple[list[EvalCase], dict[str, list[str]]]:
+        return [_round_case()], {"ans_001": ["explicit detail in source"]}
+
+    def keep_none(
+        cases: list[EvalCase],
+        provenance: dict[str, list[str]],
+        all_chunks: list[object],
+    ) -> tuple[list[EvalCase], EvalQAReport]:
+        return [], _report(len(cases), 0)
+
+    monkeypatch.setattr(evalgen, "generate_evals_with_provenance", generate_round)
+    monkeypatch.setattr(evalgen.evalqa, "qa_filter", keep_none)
+
+    cases, provenance, report = evalgen.generate_until(
+        _documents(),
+        requirements=None,
+        min_kept=2,
+        max_rounds=3,
+    )
+
+    assert cases == []
+    assert provenance == {}
+    assert report.rounds_used == 3
+    assert report.target_met is False
+    assert report.generated == 3
 
 
 def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:

@@ -1,0 +1,261 @@
+[
+  {
+    "case_id": "ans_001",
+    "category": "answerable",
+    "question": "How many paid annual-leave days does each employee receive per complete calendar year?",
+    "answer": "Each employee receives 20 paid annual-leave days per complete calendar year. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [
+      "20 paid annual-leave days",
+      "complete calendar year"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "ans_002",
+    "category": "answerable",
+    "question": "What is the maximum number of paid sick-leave days an employee can take per calendar year?",
+    "answer": "The maximum number of paid sick-leave days an employee can take per calendar year is 5 days.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "per calendar year"
+    ],
+    "facts_missing": [
+      "5 paid sick-leave days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "ans_003",
+    "category": "answerable",
+    "question": "What should be included in an annual leave request?",
+    "answer": "An annual leave request should include your dates and number of days, and it should be sent at least ten working days in advance through the staff leave portal. Your manager will consider team coverage and respond to your request. [annual_leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "clear start and return dates",
+      "include clear start and return dates"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": false,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": true,
+    "failure_category": "hallucination",
+    "notes": "The answer contains unsupported factual claims."
+  },
+  {
+    "case_id": "amb_002",
+    "category": "edge_ambiguous",
+    "question": "How many paid sick-offs can an employee take in a year?",
+    "answer": "An employee can take up to 5 paid sick-off days per calendar year according to the provided leave policy.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "Employees may take up to 5 paid sick-leave days per calendar year",
+      "For an absence longer than five days, contact People Operations about supporting documents"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "oos_001",
+    "category": "out_of_scope",
+    "question": "How many paid sick leave days do employees get per year?",
+    "answer": "Employees receive up to 5 paid sick-leave days per calendar year according to the leave policy.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_002",
+    "category": "out_of_scope",
+    "question": "What is the process for approving leave requests in the staff leave portal?",
+    "answer": "To approve leave requests in the staff leave portal, each employee must request planned leave at least ten working days in advance through the portal. The request should include the employee's start and return dates. A request is not approved until the portal confirms it.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_003",
+    "category": "out_of_scope",
+    "question": "How many paid annual leave days do employees get if they join or leave during the year?",
+    "answer": "If an employee joins or leaves during the year, their 20 paid annual leave days are prorated by the completed months of service. This means the annual leave allowance is adjusted based on how many months of service they have completed in that specific year. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_004",
+    "category": "out_of_scope",
+    "question": "What is the maximum number of days an employee can take for a medical emergency?",
+    "answer": "The maximum number of days an employee can take for a medical emergency is 5 paid sick-leave days per calendar year without a medical certificate, as stated in the leave policy. For an absence longer than five days, employees need to provide supporting documents.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "oos_005",
+    "category": "out_of_scope",
+    "question": "What are the consequences if an employee does not follow the leave policy?",
+    "answer": "I can't answer that from the provided documents. The documents do not specify the consequences for an employee who does not follow the leave policy. They outline the policies and procedures but do not address penalties or repercussions for non-compliance.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "oos_006",
+    "category": "out_of_scope",
+    "question": "How do I apply for unpaid leave?",
+    "answer": "To apply for unpaid leave, you should use the staff leave portal to request your leave. Include clear start and return dates in your application. If the situation is urgent, you can notify your manager directly and update the portal as soon as possible. This approach adheres to the policy provided in [leave_policy.txt]. There is no specific mention of unpaid leave in the documents, but the general guidelines for requesting leave apply to all types of leave, including unpaid leave. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": false,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": true,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  }
+]

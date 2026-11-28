@@ -52,6 +52,39 @@ def test_answer_detects_refusal_and_only_reports_cited_retrieved_sources(
     assert response.retrieved_chunk_ids
 
 
+def test_load_agent_and_answer_use_configured_temperature(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    temperatures: list[float] = []
+
+    def fake_chat(**kwargs: Any) -> dict[str, object]:
+        temperatures.append(kwargs["options"]["temperature"])
+        return {"message": {"content": "Answer.", "tool_calls": []}}
+
+    monkeypatch.setattr(runner.ollama, "chat", fake_chat)
+    agent = load_agent(str(AGENT_PATH), str(DOCS_DIR), temperature=0.35)
+    agent.answer("What does the policy say?")
+
+    assert temperatures == [0.35]
+
+
+def test_answer_temperature_can_be_overridden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    temperatures: list[float] = []
+
+    def fake_chat(**kwargs: Any) -> dict[str, object]:
+        temperatures.append(kwargs["options"]["temperature"])
+        return {"message": {"content": "Answer.", "tool_calls": []}}
+
+    monkeypatch.setattr(runner.ollama, "chat", fake_chat)
+    agent = load_agent(str(AGENT_PATH), str(DOCS_DIR))
+    agent.answer("What does the policy say?")
+    agent.answer("What does the policy say?", temperature=0.6)
+
+    assert temperatures == [0.0, 0.6]
+
+
 def test_answer_reports_only_cited_retrieved_documents(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

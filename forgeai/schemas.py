@@ -49,6 +49,8 @@ class EvalQAReport(BaseModel):
     dropped: list[DroppedCase]
     kept_by_category: dict[str, int]
     dropped_by_reason: dict[str, int]
+    rounds_used: int = 0
+    target_met: bool | None = None
 
 class GenItem(BaseModel):
     question: str
@@ -121,6 +123,7 @@ class IterationRecord(BaseModel):
     iteration: int
     score_before: float
     score_after: float
+    total_cases: int
     change: Change | None
     reverted: bool
     failures_before: dict[str, int]

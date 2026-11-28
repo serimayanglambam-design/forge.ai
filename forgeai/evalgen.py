@@ -5,10 +5,12 @@ import logging
 import random
 from pathlib import Path
 
-from forgeai.loader import Doc, Chunk, chunk
+import forgeai.evalqa as evalqa
+from forgeai.loader import Doc, Chunk, chunk, chunk_all
 from forgeai.llm import call_json
 from forgeai.schemas import (
     EvalCase,
+    EvalQAReport,
     GenItem,
     GenItems,
     OOSItem,
@@ -353,6 +355,74 @@ def generate_evals(
         seed=seed,
     )
     return cases
+
+
+def generate_until(
+    docs: list[Doc],
+    requirements: Requirements | None,
+    min_kept: int = 20,
+    max_rounds: int = 4,
+    seed: int = 0,
+) -> tuple[list[EvalCase], dict[str, list[str]], EvalQAReport]:
+    """Generate and filter batches until enough evaluation cases survive."""
+    if min_kept < 0:
+        raise ValueError("min_kept must be non-negative")
+    if max_rounds < 0:
+        raise ValueError("max_rounds must be non-negative")
+
+    all_chunks = chunk_all(docs, size=700, overlap=0)
+    combined_cases: list[EvalCase] = []
+    combined_provenance: dict[str, list[str]] = {}
+    kept_cases: list[EvalCase] = []
+    report: EvalQAReport
+    rounds_used = 0
+
+    for round_index in range(max_rounds if min_kept else 0):
+        rounds_used = round_index + 1
+        try:
+            round_cases, round_provenance = generate_evals_with_provenance(
+                docs,
+                requirements,
+                n_target=min_kept,
+                seed=seed + round_index,
+            )
+        except Exception:
+            logger.exception("Evaluation generation round %d failed", rounds_used)
+            round_cases, round_provenance = [], {}
+
+        for case in round_cases:
+            case_id = f"round_{rounds_used}_{case.id}"
+            combined_cases.append(case.model_copy(update={"id": case_id}))
+            combined_provenance[case_id] = round_provenance.get(case.id, [])
+
+        kept_cases, report = evalqa.qa_filter(
+            combined_cases,
+            combined_provenance,
+            all_chunks,
+        )
+        if len(kept_cases) >= min_kept:
+            break
+
+    if rounds_used == 0:
+        kept_cases, report = evalqa.qa_filter(
+            combined_cases,
+            combined_provenance,
+            all_chunks,
+        )
+
+    report = report.model_copy(
+        update={
+            "rounds_used": rounds_used,
+            "target_met": len(kept_cases) >= min_kept,
+        }
+    )
+    kept_ids = {case.id for case in kept_cases}
+    kept_provenance = {
+        case_id: source_texts
+        for case_id, source_texts in combined_provenance.items()
+        if case_id in kept_ids
+    }
+    return kept_cases, kept_provenance, report
 
 
 def save_evals(

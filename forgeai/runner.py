@@ -60,10 +60,12 @@ class Agent:
         definition: AgentDefinition,
         retriever: Retriever,
         tools: list[ToolSpec],
+        temperature: float = 0.0,
     ) -> None:
         self.definition = definition
         self.retriever = retriever
         self.tools = tools
+        self.temperature = temperature
 
     def _system_prompt(self) -> str:
         contract = self.definition.output_contract
@@ -137,7 +139,10 @@ class Agent:
         return tool_calls if isinstance(tool_calls, list) else []
 
     def answer(
-        self, question: str, history: list[dict[str, Any]] | None = None
+        self,
+        question: str,
+        history: list[dict[str, Any]] | None = None,
+        temperature: float | None = None,
     ) -> AgentResponse:
         results: list[tuple[Chunk, float]] = []
         recorded_tool_calls: list[dict[str, Any]] = []
@@ -166,6 +171,11 @@ class Agent:
                 request: dict[str, object] = {
                     "model": config.MODEL,
                     "messages": messages,
+                    "options": {
+                        "temperature": (
+                            self.temperature if temperature is None else temperature
+                        )
+                    },
                 }
                 if tool_schemas and tool_count < 3:
                     request["tools"] = tool_schemas
@@ -227,7 +237,11 @@ class Agent:
             )
 
 
-def load_agent(def_path: str, docs_dir: str) -> Agent:
+def load_agent(
+    def_path: str,
+    docs_dir: str,
+    temperature: float = 0.0,
+) -> Agent:
     """Load an agent definition, its documents, retriever, and configured tools."""
     definition_path = Path(def_path)
     with definition_path.open("r", encoding="utf-8") as definition_file:
@@ -257,6 +271,7 @@ def load_agent(def_path: str, docs_dir: str) -> Agent:
         definition=definition,
         retriever=Retriever(chunks, definition.retrieval),
         tools=selected_tools,
+        temperature=temperature,
     )
 
 
