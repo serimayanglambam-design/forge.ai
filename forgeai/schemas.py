@@ -84,3 +84,31 @@ class Change(BaseModel):
     failures_addressed: list[str]
     score_before: float
     score_after: Optional[float] = None
+
+class GroundedVerdict(BaseModel):
+    verdict: Literal["supported", "unsupported"]
+    unsupported_claim: str = ""
+
+class JudgedCase(BaseModel):
+    case_id: str
+    category: str
+    question: str
+    answer: str
+    refused: bool
+    retrieved_sources: list[str]
+    cited_sources: list[str]
+    facts_found: list[str]
+    facts_missing: list[str]
+    retrieval_ok: bool
+    citation_ok: bool
+    refusal_ok: bool
+    numbers_grounded: bool
+    llm_grounded: bool | None
+    grounded: bool
+    correct: bool
+    passed: bool
+    disagreement: bool
+    failure_category: Literal[
+        "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
+    ] | None
+    notes: str
