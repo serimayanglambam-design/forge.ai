@@ -112,3 +112,19 @@ class JudgedCase(BaseModel):
         "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
     ] | None
     notes: str
+
+class PromptPatch(BaseModel):
+    addition: str
+    reason: str
+
+class IterationRecord(BaseModel):
+    iteration: int
+    score_before: float
+    score_after: float
+    change: Change | None
+    reverted: bool
+    failures_before: dict[str, int]
+    failures_after: dict[str, int]
+    failed_case_ids_before: list[str]
+    newly_broken_case_ids: list[str]
+    newly_fixed_case_ids: list[str]
