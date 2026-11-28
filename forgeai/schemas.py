@@ -38,6 +38,18 @@ class EvalCase(BaseModel):
     expected_key_facts: list[str] = []
     should_refuse: bool = False
 
+class DroppedCase(BaseModel):
+    case_id: str
+    reason: str
+    detail: str
+
+class EvalQAReport(BaseModel):
+    generated: int
+    kept: int
+    dropped: list[DroppedCase]
+    kept_by_category: dict[str, int]
+    dropped_by_reason: dict[str, int]
+
 class GenItem(BaseModel):
     question: str
     expected_key_facts: list[str]
