@@ -99,6 +99,58 @@ def test_failed_generation_call_is_logged_and_skipped(
     assert "Evaluation generation call failed" in caplog.text
 
 
+def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    long_doc = Doc(
+        doc_id="long.txt",
+        kind="text",
+        text=" ".join(f"term{index}" for index in range(220)),
+        path="long.txt",
+    )
+    questions_by_chunk: dict[str, list[str]] = {}
+    sampled_answerable_chunks: list[str] = []
+    call_number = 0
+
+    def track_avoid(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[GenItems] | type[OOSItems],
+    ) -> GenItems | OOSItems:
+        nonlocal call_number
+        call_number += 1
+        if prompt_file in {"evalgen_answerable.md", "evalgen_ambiguous.md"}:
+            chunk_text = str(variables["chunk_text"])
+            prior_questions = questions_by_chunk.get(chunk_text, [])
+            expected_avoid = "\n".join(prior_questions) if prior_questions else "(none)"
+            assert variables["avoid"] == expected_avoid
+            if prompt_file == "evalgen_answerable.md":
+                sampled_answerable_chunks.append(chunk_text)
+            question = f"Generated question {call_number}?"
+            questions_by_chunk.setdefault(chunk_text, []).append(question)
+            return GenItems(
+                items=[
+                    GenItem(
+                        question=question,
+                        expected_key_facts=["term0"],
+                    )
+                ]
+            )
+        return OOSItems(
+            items=[
+                OOSItem(question=f"Off-topic query {index}?", kind="off_topic")
+                for index in range(int(variables["n"]))
+            ]
+        )
+
+    monkeypatch.setattr(evalgen, "call_json", track_avoid)
+
+    evalgen.generate_evals([long_doc], requirements=None, n_target=8)
+
+    assert len(sampled_answerable_chunks) == 5
+    assert len(set(sampled_answerable_chunks[:3])) == 3
+
+
 def test_raises_when_more_than_half_of_generation_calls_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -121,6 +173,7 @@ def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
             "n": 1,
             "doc_id": "policy.txt",
             "chunk_text": "The passage text.",
+            "avoid": "(none)",
         },
         "evalgen_multidoc.md": {
             "doc_id_a": "a.txt",
@@ -131,6 +184,7 @@ def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
         "evalgen_ambiguous.md": {
             "doc_id": "policy.txt",
             "chunk_text": "The passage text.",
+            "avoid": "(none)",
         },
         "evalgen_out_of_scope.md": {
             "scope": "a document assistant",

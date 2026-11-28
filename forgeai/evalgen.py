@@ -90,9 +90,38 @@ def generate_evals_with_provenance(
     cases: list[EvalCase] = []
     provenance: dict[str, list[str]] = {}
     id_counts = {"ans": 0, "multi": 0, "amb": 0, "oos": 0}
+    chunk_use_counts = {
+        (doc_id, chunk_item.chunk_id, chunk_item.text): 0
+        for doc_id, doc_chunks in chunks_by_doc
+        for chunk_item in doc_chunks
+    }
+    questions_by_chunk: dict[tuple[str, str, str], list[str]] = {}
     total_calls = 0
     failed_calls = 0
     first_error: str | None = None
+
+    def chunk_key(doc_id: str, chunk_item: Chunk) -> tuple[str, str, str]:
+        return (doc_id, chunk_item.chunk_id, chunk_item.text)
+
+    def take_least_used_chunk(doc_index: int) -> Chunk:
+        doc_id, doc_chunks = chunks_by_doc[doc_index]
+        least_uses = min(
+            chunk_use_counts[chunk_key(doc_id, chunk_item)]
+            for chunk_item in doc_chunks
+        )
+        candidates = [
+            chunk_item
+            for chunk_item in doc_chunks
+            if chunk_use_counts[chunk_key(doc_id, chunk_item)] == least_uses
+        ]
+        selected = rng.choice(candidates)
+        key = chunk_key(doc_id, selected)
+        chunk_use_counts[key] += 1
+        return selected
+
+    def avoid_for(doc_id: str, chunk_item: Chunk) -> str:
+        questions = questions_by_chunk.get(chunk_key(doc_id, chunk_item), [])
+        return "\n".join(questions) if questions else "(none)"
 
     def generate(
         prompt_file: str,
@@ -118,7 +147,7 @@ def generate_evals_with_provenance(
         category: str,
         item: GenItem | OOSItem,
         expected_sources: list[str],
-        source_texts: list[str],
+        source_chunks: list[Chunk],
         should_refuse: bool = False,
     ) -> None:
         id_counts[prefix] += 1
@@ -135,31 +164,51 @@ def generate_evals_with_provenance(
                 should_refuse=should_refuse,
             )
         )
-        provenance[case_id] = source_texts
+        provenance[case_id] = [source_chunk.text for source_chunk in source_chunks]
+        for source_chunk in source_chunks:
+            doc_id = source_chunk.doc_id
+            questions_by_chunk.setdefault(
+                chunk_key(doc_id, source_chunk), []
+            ).append(item.question)
 
     if chunks_by_doc:
         doc_order = list(range(len(chunks_by_doc)))
         rng.shuffle(doc_order)
-        shuffled_chunks: list[list[Chunk]] = []
         for _, doc_chunks in chunks_by_doc:
-            shuffled = list(doc_chunks)
-            rng.shuffle(shuffled)
-            shuffled_chunks.append(shuffled)
-        doc_chunk_positions = [0] * len(chunks_by_doc)
+            rng.shuffle(doc_chunks)
+        round_robin_position = 0
 
-        for sample_index in range(counts["answerable"]):
-            doc_index = doc_order[sample_index % len(doc_order)]
+        for _ in range(counts["answerable"]):
+            unused_doc_indexes = {
+                doc_index
+                for doc_index, (doc_id, doc_chunks) in enumerate(chunks_by_doc)
+                if any(
+                    chunk_use_counts[chunk_key(doc_id, chunk_item)] == 0
+                    for chunk_item in doc_chunks
+                )
+            }
+            available_doc_order = [
+                doc_order[(round_robin_position + offset) % len(doc_order)]
+                for offset in range(len(doc_order))
+                if not unused_doc_indexes
+                or doc_order[(round_robin_position + offset) % len(doc_order)]
+                in unused_doc_indexes
+            ]
+            doc_index = available_doc_order[0]
+            round_robin_position = (
+                doc_order.index(doc_index) + 1
+            ) % len(doc_order)
             doc_id, _ = chunks_by_doc[doc_index]
-            doc_chunks = shuffled_chunks[doc_index]
-            if doc_chunk_positions[doc_index] >= len(doc_chunks):
-                rng.shuffle(doc_chunks)
-                doc_chunk_positions[doc_index] = 0
-            chunk_item = doc_chunks[doc_chunk_positions[doc_index]]
-            doc_chunk_positions[doc_index] += 1
+            chunk_item = take_least_used_chunk(doc_index)
 
             generated = generate(
                 _PROMPT_ANSWERABLE,
-                {"n": 1, "doc_id": doc_id, "chunk_text": chunk_item.text},
+                {
+                    "n": 1,
+                    "doc_id": doc_id,
+                    "chunk_text": chunk_item.text,
+                    "avoid": avoid_for(doc_id, chunk_item),
+                },
                 GenItems,
             )
             if generated is not None:
@@ -168,16 +217,38 @@ def generate_evals_with_provenance(
                     "answerable",
                     generated.items[0],
                     [doc_id],
-                    [chunk_item.text],
+                    [chunk_item],
                 )
 
         if counts["multidoc"] and len(chunks_by_doc) > 1:
             for _ in range(counts["multidoc"]):
-                doc_index_a, doc_index_b = rng.sample(range(len(chunks_by_doc)), 2)
-                doc_id_a, chunks_a = chunks_by_doc[doc_index_a]
-                doc_id_b, chunks_b = chunks_by_doc[doc_index_b]
-                chunk_a = rng.choice(chunks_a)
-                chunk_b = rng.choice(chunks_b)
+                unused_doc_indexes = [
+                    doc_index
+                    for doc_index, (doc_id, doc_chunks) in enumerate(chunks_by_doc)
+                    if any(
+                        chunk_use_counts[chunk_key(doc_id, chunk_item)] == 0
+                        for chunk_item in doc_chunks
+                    )
+                ]
+                if len(unused_doc_indexes) > 1:
+                    doc_index_a, doc_index_b = rng.sample(unused_doc_indexes, 2)
+                elif len(unused_doc_indexes) == 1:
+                    doc_index_a = unused_doc_indexes[0]
+                    doc_index_b = rng.choice(
+                        [
+                            index
+                            for index in range(len(chunks_by_doc))
+                            if index != doc_index_a
+                        ]
+                    )
+                else:
+                    doc_index_a, doc_index_b = rng.sample(
+                        range(len(chunks_by_doc)), 2
+                    )
+                doc_id_a, _ = chunks_by_doc[doc_index_a]
+                doc_id_b, _ = chunks_by_doc[doc_index_b]
+                chunk_a = take_least_used_chunk(doc_index_a)
+                chunk_b = take_least_used_chunk(doc_index_b)
                 generated = generate(
                     _PROMPT_MULTIDOC,
                     {
@@ -194,19 +265,33 @@ def generate_evals_with_provenance(
                         "edge_multidoc",
                         generated.items[0],
                         [doc_id_a, doc_id_b],
-                        [chunk_a.text, chunk_b.text],
+                        [chunk_a, chunk_b],
                     )
 
-        all_chunks = [
+        all_chunk_pairs = [
             (doc_id, chunk_item)
             for doc_id, doc_chunks in chunks_by_doc
             for chunk_item in doc_chunks
         ]
         for _ in range(counts["ambiguous"]):
-            doc_id, chunk_item = rng.choice(all_chunks)
+            least_uses = min(
+                chunk_use_counts[chunk_key(doc_id, chunk_item)]
+                for doc_id, chunk_item in all_chunk_pairs
+            )
+            available_chunks = [
+                (doc_id, chunk_item)
+                for doc_id, chunk_item in all_chunk_pairs
+                if chunk_use_counts[chunk_key(doc_id, chunk_item)] == least_uses
+            ]
+            doc_id, chunk_item = rng.choice(available_chunks)
+            chunk_use_counts[chunk_key(doc_id, chunk_item)] += 1
             generated = generate(
                 _PROMPT_AMBIGUOUS,
-                {"doc_id": doc_id, "chunk_text": chunk_item.text},
+                {
+                    "doc_id": doc_id,
+                    "chunk_text": chunk_item.text,
+                    "avoid": avoid_for(doc_id, chunk_item),
+                },
                 GenItems,
             )
             if generated is not None:
@@ -215,7 +300,7 @@ def generate_evals_with_provenance(
                     "edge_ambiguous",
                     generated.items[0],
                     [doc_id],
-                    [chunk_item.text],
+                    [chunk_item],
                 )
 
     doc_overview = "\n".join(

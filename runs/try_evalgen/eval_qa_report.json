@@ -1,7 +1,12 @@
 {
   "generated": 20,
-  "kept": 12,
+  "kept": 10,
   "dropped": [
+    {
+      "case_id": "ans_004",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['assist with portal access']"
+    },
     {
       "case_id": "ans_005",
       "reason": "duplicate",
@@ -38,18 +43,24 @@
       "detail": "Question is near-duplicate of an earlier kept question."
     },
     {
+      "case_id": "amb_001",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
       "case_id": "amb_002",
       "reason": "duplicate",
       "detail": "Question is near-duplicate of an earlier kept question."
     }
   ],
   "kept_by_category": {
-    "answerable": 4,
+    "answerable": 3,
     "out_of_scope": 6,
-    "edge_ambiguous": 2,
+    "edge_ambiguous": 1,
     "edge_multidoc": 0
   },
   "dropped_by_reason": {
-    "duplicate": 8
+    "fact_not_in_source": 1,
+    "duplicate": 9
   }
 }

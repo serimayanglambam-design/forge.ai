@@ -1,4 +1,4 @@
-You are a QA engineer writing test questions for a document-based assistant.
+﻿You are a QA engineer writing test questions for a document-based assistant.
 
 Below is ONE passage from a document. Write {{n}} question(s) that a real user might ask and that this passage answers directly.
 
@@ -14,4 +14,8 @@ Passage (source: {{doc_id}}):
 {{chunk_text}}
 """
 
+Questions already written for this passage (do not repeat or rephrase them):
+{{avoid}}
+
 Return JSON only.
+

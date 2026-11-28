@@ -193,24 +193,31 @@ def _oos_retrieval_score(
     question: str,
     tokenized_chunks: list[list[str]],
     bm25: BM25Okapi | None,
-) -> tuple[float, float]:
+) -> tuple[float, float, bool]:
     query_tokens = _bm25_tokens(question)
+    non_stopword_tokens = [
+        token for token in query_tokens if token not in _STOPWORDS
+    ]
     if not tokenized_chunks or bm25 is None:
         top_score = 0.0
     else:
         scores = bm25.get_scores(query_tokens)
         top_score = float(max(scores)) if len(scores) else 0.0
 
-    question_tokens = [token for token in query_tokens if token not in _STOPWORDS]
-    if not question_tokens or not tokenized_chunks:
-        return top_score, 0.0
+    if not non_stopword_tokens or not tokenized_chunks:
+        return top_score, 0.0, not non_stopword_tokens
+
+    corpus_tokens = {token for chunk_tokens in tokenized_chunks for token in chunk_tokens}
+    every_token_in_corpus = all(
+        token in corpus_tokens for token in non_stopword_tokens
+    )
 
     overlap_ratio = max(
-        sum(token in set(chunk_tokens) for token in question_tokens)
-        / len(question_tokens)
+        sum(token in set(chunk_tokens) for token in non_stopword_tokens)
+        / len(non_stopword_tokens)
         for chunk_tokens in tokenized_chunks
     )
-    return top_score, overlap_ratio
+    return top_score, overlap_ratio, every_token_in_corpus
 
 
 def qa_filter(
@@ -286,10 +293,16 @@ def qa_filter(
                     )
                     continue
         else:
-            top_score, overlap_ratio = _oos_retrieval_score(
+            top_score, overlap_ratio, every_token_in_corpus = _oos_retrieval_score(
                 case.question, tokenized_chunks, bm25
             )
-            if top_score > OOS_BM25_MAX or overlap_ratio > 0.6:
+            bm25_answerable = (
+                len(all_chunks) >= 20 and top_score > OOS_BM25_MAX
+            )
+            token_overlap_answerable = (
+                overlap_ratio >= 0.85 and every_token_in_corpus
+            )
+            if bm25_answerable or token_overlap_answerable:
                 drop(
                     case,
                     "oos_answerable_from_docs",
@@ -318,14 +331,38 @@ def qa_filter(
 
         question_token_set = set(_tokens(normalized_question))
         duplicate = False
-        for earlier_tokens in kept_question_tokens:
+        normalized_facts = {
+            _normalize(fact) for fact in case.expected_key_facts if _normalize(fact)
+        }
+        case_sources = set(case.expected_sources)
+        for earlier_case, earlier_tokens in zip(kept, kept_question_tokens):
             union = question_token_set | earlier_tokens
             similarity = (
                 len(question_token_set & earlier_tokens) / len(union)
                 if union
                 else 1.0
             )
-            if similarity >= _DUPLICATE_JACCARD_MIN:
+            facts_duplicate = False
+            if (
+                case.category != "out_of_scope"
+                and earlier_case.category != "out_of_scope"
+                and case_sources.intersection(earlier_case.expected_sources)
+            ):
+                earlier_facts = {
+                    _normalize(fact)
+                    for fact in earlier_case.expected_key_facts
+                    if _normalize(fact)
+                }
+                smaller_fact_count = min(
+                    len(normalized_facts),
+                    len(earlier_facts),
+                )
+                facts_duplicate = bool(
+                    smaller_fact_count
+                    and len(normalized_facts & earlier_facts) / smaller_fact_count
+                    >= 0.5
+                )
+            if similarity >= _DUPLICATE_JACCARD_MIN or facts_duplicate:
                 duplicate = True
                 break
         if duplicate:

@@ -89,6 +89,36 @@ def test_duplicate_question_is_dropped() -> None:
     assert report.dropped[0].reason == "duplicate"
 
 
+def test_shared_sick_leave_facts_mark_different_questions_as_duplicates() -> None:
+    source = (
+        "Employees may take 5 sick leave days without a certificate. "
+        "Notify your supervisor promptly when illness prevents work. "
+        "Sick leave requests are recorded in the leave portal."
+    )
+    cases = [
+        _case(
+            "sick_a",
+            "What is the certificate-free sick absence limit?",
+            ["5 sick leave days", "without a certificate"],
+        ),
+        _case(
+            "sick_b",
+            "Where should illness-related leave be reported?",
+            ["5 sick leave days", "notify your supervisor"],
+        ),
+    ]
+
+    kept, report = qa_filter(
+        cases,
+        {"sick_a": [source], "sick_b": [source]},
+        [_chunk(source)],
+    )
+
+    assert [case.id for case in kept] == ["sick_a"]
+    assert report.dropped[0].case_id == "sick_b"
+    assert report.dropped[0].reason == "duplicate"
+
+
 def test_oos_question_matching_a_chunk_strongly_is_dropped() -> None:
     source = (
         "The annual leave allowance amount is 20 paid days each year. "
@@ -106,6 +136,24 @@ def test_oos_question_matching_a_chunk_strongly_is_dropped() -> None:
     assert kept == []
     assert report.dropped[0].reason == "oos_answerable_from_docs"
     assert "Top BM25 score:" in report.dropped[0].detail
+
+
+def test_oos_near_miss_with_missing_corpus_term_is_kept() -> None:
+    source = (
+        "Annual leave paid days sick benefit allowance employee request portal. "
+        "These benefits are described."
+    )
+    case = _case(
+        "near_miss",
+        "What annual leave paid days sick benefit allowance employee teleportation?",
+        [],
+        category="out_of_scope",
+    )
+
+    kept, report = qa_filter([case], {"near_miss": []}, [_chunk(source)])
+
+    assert kept == [case]
+    assert report.dropped == []
 
 
 def test_filter_output_is_deterministic() -> None:

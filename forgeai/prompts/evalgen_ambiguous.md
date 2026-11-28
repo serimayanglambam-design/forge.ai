@@ -1,4 +1,4 @@
-You are a QA engineer writing hard test questions for a document-based assistant.
+﻿You are a QA engineer writing hard test questions for a document-based assistant.
 
 Below is ONE passage. Write 1 question about its topic that a real user might phrase vaguely or informally: short, missing context, using a different word than the passage does (for example "time off" instead of "annual leave"). The passage must still contain the answer.
 
@@ -11,4 +11,8 @@ Passage (source: {{doc_id}}):
 {{chunk_text}}
 """
 
+Questions already written for this passage (do not repeat or rephrase them):
+{{avoid}}
+
 Return JSON only.
+
