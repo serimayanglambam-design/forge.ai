@@ -44,7 +44,7 @@ def _install_oos_validator(
         schema: type[evalqa.OOSValidationResult],
     ) -> evalqa.OOSValidationResult:
         assert prompt_file == "evalqa_scope.md"
-        assert variables["operation"] == "validate"
+        assert variables["operation"] in {"validate", "repair"}
         assert schema is evalqa.OOSValidationResult
         candidates = json.loads(str(variables["candidates"]))
         if capture_candidates is not None:
@@ -670,3 +670,208 @@ def test_missing_scope_quote_recovery_is_bound_to_the_referenced_passage(classif
     )
     assert verified.classification == expected
     assert verified.document_evidence == ([sentence] if expected == "in_scope_supported" else [])
+
+
+@pytest.mark.parametrize(
+    ("scope", "must_answer_topics", "question"),
+    [
+        (
+            "The assistant answers employee leave and travel policy questions.",
+            ["Leave Policy", "Travel Policy"],
+            "What is the latest processor architecture specification?",
+        ),
+        (
+            "The assistant answers ship spare catalogue and supplier term questions.",
+            ["Stock quantities", "Supplier terms"],
+            "How do I configure a household kitchen appliance?",
+        ),
+    ],
+)
+def test_empty_refusal_topics_allow_verified_positive_scope_out_of_scope(
+    monkeypatch: pytest.MonkeyPatch,
+    scope: str,
+    must_answer_topics: list[str],
+    question: str,
+) -> None:
+    requirements = Requirements(
+        scope=scope,
+        audience="General users",
+        tone="Clear",
+        must_answer_topics=must_answer_topics,
+        must_refuse_topics=[],
+    )
+    case = _case("unrelated", question, [], category="out_of_scope")
+
+    def validate(prompt_file: str, variables: dict[str, str | int], schema: type[evalqa.OOSValidationResult]):
+        assert prompt_file == "evalqa_scope.md"
+        assert schema is evalqa.OOSValidationResult
+        candidates = json.loads(str(variables["candidates"]))
+        return evalqa.OOSValidationResult(items=[
+            evalqa.OOSValidationFinding(
+                case_id=str(candidate["case_id"]),
+                classification="genuinely_out_of_scope",
+                reason="The question is unrelated to the positive scope.",
+                scope_evidence="scope[0]",
+                reviewed_passage_ids=[
+                    passage["passage_id"]
+                    for passage in candidate["retrieved_passages"]
+                ],
+            )
+            for candidate in candidates
+        ])
+
+    monkeypatch.setattr(evalqa, "call_json", validate)
+    kept, report = qa_filter(
+        [case],
+        {"unrelated": []},
+        [_chunk("A supplied document passage without the unrelated subject.")],
+        requirements=requirements,
+    )
+
+    assert kept == [case]
+    assert report.dropped == []
+
+
+def test_supported_document_fact_overrides_misclassified_out_of_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = "Service technicians must replace the filter every 90 days."
+    case = _case(
+        "supported",
+        "How often should the service filter be replaced?",
+        [],
+        category="out_of_scope",
+    )
+
+    def validate(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        candidate = json.loads(str(variables["candidates"]))[0]
+        return evalqa.OOSValidationResult(items=[
+            evalqa.OOSValidationFinding(
+                case_id=candidate["case_id"],
+                classification="in_scope_supported",
+                reason="The retrieved passage directly answers the question.",
+                scope_evidence="must_answer_topics[0]",
+                document_evidence=[source],
+                reviewed_passage_ids=[candidate["retrieved_passages"][0]["passage_id"]],
+                supporting_passage_ids=[candidate["retrieved_passages"][0]["passage_id"]],
+            )
+        ])
+
+    monkeypatch.setattr(evalqa, "call_json", validate)
+    requirements = Requirements(
+        scope="The assistant answers equipment maintenance questions.",
+        audience="Technicians",
+        tone="Clear",
+        must_answer_topics=["Equipment maintenance"],
+        must_refuse_topics=[],
+    )
+    kept, report = qa_filter(
+        [case],
+        {"supported": []},
+        [_chunk(source)],
+        requirements=requirements,
+    )
+
+    assert kept == []
+    assert report.dropped[0].reason == "oos_answerable_from_docs"
+
+
+def test_malformed_scope_evidence_gets_one_bounded_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requirements = Requirements(
+        scope="The assistant answers annual leave and travel policy questions.",
+        audience="Employees",
+        tone="Clear",
+        must_answer_topics=["Annual leave", "Travel policy"],
+        must_refuse_topics=[],
+    )
+    case = _case("malformed", "How do I renew a passport?", [], category="out_of_scope")
+    operations: list[str] = []
+
+    def validate(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        assert prompt_file == "evalqa_scope.md"
+        candidates = json.loads(str(variables["candidates"]))
+        operations.append(str(variables["operation"]))
+        return evalqa.OOSValidationResult(items=[
+            evalqa.OOSValidationFinding(
+                case_id=str(candidate["case_id"]),
+                classification="genuinely_out_of_scope",
+                reason="The subject appears unrelated.",
+                scope_evidence="[]" if len(operations) == 1 else "scope[0]",
+                reviewed_passage_ids=[
+                    passage["passage_id"]
+                    for passage in candidate["retrieved_passages"]
+                ],
+            )
+            for candidate in candidates
+        ])
+
+    monkeypatch.setattr(evalqa, "call_json", validate)
+    cache: dict[str, evalqa.OOSValidationFinding] = {}
+    evalqa._validate_oos_cases(
+        [case],
+        requirements,
+        [_chunk("Annual leave requests use the employee portal.")],
+        None,
+        cache,
+    )
+
+    assert operations == ["validate", "repair"]
+    assert cache["malformed"].classification == "genuinely_out_of_scope"
+
+
+def test_invalid_scope_reference_is_rejected_after_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requirements = Requirements(
+        scope="The assistant answers equipment calibration questions.",
+        audience="Technicians",
+        tone="Clear",
+        must_answer_topics=["Equipment calibration"],
+        must_refuse_topics=[],
+    )
+    case = _case("invalid", "How do I renew a passport?", [], category="out_of_scope")
+    call_count = 0
+
+    def validate(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        nonlocal call_count
+        call_count += 1
+        candidate = json.loads(str(variables["candidates"]))[0]
+        return evalqa.OOSValidationResult(items=[
+            evalqa.OOSValidationFinding(
+                case_id=candidate["case_id"],
+                classification="genuinely_out_of_scope",
+                reason="The subject is outside the stated domain.",
+                scope_evidence="must_refuse_topics[0]",
+                reviewed_passage_ids=[
+                    passage["passage_id"]
+                    for passage in candidate["retrieved_passages"]
+                ],
+            )
+        ])
+
+    monkeypatch.setattr(evalqa, "call_json", validate)
+    cache: dict[str, evalqa.OOSValidationFinding] = {}
+    evalqa._validate_oos_cases(
+        [case],
+        requirements,
+        [_chunk("Equipment calibration is performed every 14 days.")],
+        None,
+        cache,
+    )
+
+    assert call_count == 2
+    assert cache["invalid"].classification == "uncertain"

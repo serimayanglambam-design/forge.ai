@@ -609,6 +609,22 @@ def _scope_evidence_is_valid(
     evidence_tokens = _scope_tokens(finding.scope_evidence) - _STOPWORDS
     if not evidence_tokens:
         return False
+    evidence_normalized = _normalize(finding.scope_evidence)
+    for item in (
+        requirements.scope,
+        *requirements.must_answer_topics,
+        *requirements.must_refuse_topics,
+    ):
+        item_normalized = _normalize(item)
+        if (
+            evidence_normalized
+            and item_normalized
+            and (
+                evidence_normalized == item_normalized
+                or evidence_normalized in item_normalized
+            )
+        ):
+            return True
     scope_material = [
         requirements.scope,
         *requirements.must_answer_topics,
@@ -652,6 +668,40 @@ def _topic_matches_question(question: str, topic: str) -> bool:
         return True
     overlap = len(question_tokens.intersection(topic_tokens))
     return len(topic_tokens) >= 2 and overlap / len(topic_tokens) >= 0.75
+
+
+def _positive_oos_scope_evidence(
+    finding: OOSValidationFinding,
+    requirements: Requirements,
+) -> bool:
+    reference = re.fullmatch(
+        r"(scope|must_answer_topics|must_refuse_topics)\[(\d+)\]",
+        finding.scope_evidence.strip(),
+        flags=re.IGNORECASE,
+    )
+    if reference is not None:
+        key = reference.group(1).casefold()
+        index = int(reference.group(2))
+        topics = {
+            "must_answer_topics": requirements.must_answer_topics,
+            "must_refuse_topics": requirements.must_refuse_topics,
+        }.get(key)
+        if key == "scope":
+            return index == 0
+        return topics is not None and 0 <= index < len(topics)
+
+    evidence_normalized = _normalize(finding.scope_evidence)
+    if not evidence_normalized:
+        return False
+    for item in (
+        requirements.scope,
+        *requirements.must_answer_topics,
+        *requirements.must_refuse_topics,
+    ):
+        item_normalized = _normalize(item)
+        if evidence_normalized == item_normalized or evidence_normalized in item_normalized:
+            return True
+    return False
 
 
 def _required_refusal_topic(
@@ -703,9 +753,7 @@ def _verified_finding(
         passage_id in passages and bool(_normalize(quote)) and _normalize(quote) in _normalize(passages[passage_id])
         for passage_id, quote in zip(supporting, quotes)
     )
-    explicitly_oos = finding.scope_evidence.strip().casefold() in {"scope[0]", requirements.scope.strip().casefold()} or (
-        finding.scope_evidence.strip().casefold().startswith("must_refuse_topics[")
-    )
+    explicitly_oos = _positive_oos_scope_evidence(finding, requirements)
     reason = None
     if not _scope_evidence_is_valid(finding, requirements, retrieved_passages):
         reason = "Scope evidence was not verifiable in the requirements."
@@ -772,6 +820,7 @@ def _validate_oos_cases(
             }
             for case in batch
         ]
+        retry_cases: list[EvalCase] = []
         try:
             result = call_json(
                 "evalqa_scope.md",
@@ -802,29 +851,34 @@ def _validate_oos_cases(
             raise
         except Exception as error:
             failure_reason = " ".join(str(error).split()) or type(error).__name__
-            for case in batch:
-                validation_cache[case.id] = OOSValidationFinding(
-                    case_id=case.id,
-                    classification="uncertain",
-                    reason=f"OOS validation call failed: {failure_reason}",
-                )
-            continue
+            retry_cases.extend(batch)
+            retry_failure_reasons = {
+                case.id: failure_reason
+                for case in batch
+            }
 
-        returned: dict[str, list[OOSValidationFinding]] = {}
-        for finding in result.items:
-            returned.setdefault(finding.case_id, []).append(finding)
-        retry_cases: list[EvalCase] = []
-        for case in batch:
-            findings = returned.get(case.id, [])
-            if len(findings) == 1:
-                validation_cache[case.id] = _verified_finding(
-                    findings[0],
-                    requirements,
-                    passages_by_case[case.id],
-                    case.question,
-                )
-            else:
-                retry_cases.append(case)
+        else:
+            returned: dict[str, list[OOSValidationFinding]] = {}
+            for finding in result.items:
+                returned.setdefault(finding.case_id, []).append(finding)
+            for case in batch:
+                findings = returned.get(case.id, [])
+                if len(findings) == 1:
+                    verified = _verified_finding(
+                        findings[0],
+                        requirements,
+                        passages_by_case[case.id],
+                        case.question,
+                    )
+                    if (
+                        findings[0].classification != "uncertain"
+                        and verified.classification == "uncertain"
+                    ):
+                        retry_cases.append(case)
+                    else:
+                        validation_cache[case.id] = verified
+                else:
+                    retry_cases.append(case)
 
         for retry_start in range(0, len(retry_cases), _OOS_RETRY_BATCH_SIZE):
             retry_batch = retry_cases[
@@ -842,7 +896,7 @@ def _validate_oos_cases(
                 retry_result = call_json(
                     "evalqa_scope.md",
                     {
-                        "operation": "validate",
+                        "operation": "repair",
                         "scope": requirements.scope,
                         "audience": requirements.audience,
                         "must_answer_topics": json.dumps(
