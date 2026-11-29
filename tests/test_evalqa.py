@@ -43,7 +43,7 @@ def _install_oos_validator(
         variables: dict[str, str | int],
         schema: type[evalqa.OOSValidationResult],
     ) -> evalqa.OOSValidationResult:
-        assert prompt_file == "evalgen_out_of_scope.md"
+        assert prompt_file == "evalqa_scope.md"
         assert variables["operation"] == "validate"
         assert schema is evalqa.OOSValidationResult
         candidates = json.loads(str(variables["candidates"]))
@@ -57,6 +57,12 @@ def _install_oos_validator(
                     reason="Mocked classification for regression coverage.",
                     scope_evidence=scope_evidence,
                     document_evidence=document_evidence or [],
+                    reviewed_passage_ids=[passage["passage_id"] for passage in candidate["retrieved_passages"]],
+                    supporting_passage_ids=[
+                        next(passage["passage_id"] for passage in candidate["retrieved_passages"]
+                             if quote in passage["text"])
+                        for quote in document_evidence or []
+                    ],
                 )
                 for candidate in candidates
             ]
@@ -119,7 +125,15 @@ def test_correct_case_is_kept() -> None:
     assert report.dropped == []
 
 
-def test_duplicate_question_is_dropped() -> None:
+def test_duplicate_question_is_dropped(monkeypatch) -> None:
+    def validate(prompt, variables, schema):
+        return schema(items=[
+            {**{key: item[key] for key in ("case_id", "fact")},
+             "classification": "irrelevant" if item["case_id"] == "sick_b" else "relevant",
+             "reason": "Fixture review of the requested fact."}
+            for item in json.loads(variables["fact_candidates"])
+        ])
+    monkeypatch.setattr(evalqa, "call_json", validate)
     source = "Employees receive 20 paid days of annual leave each year."
     cases = [
         _case(
@@ -145,7 +159,15 @@ def test_duplicate_question_is_dropped() -> None:
     assert report.dropped[0].reason == "duplicate"
 
 
-def test_shared_sick_leave_facts_mark_different_questions_as_duplicates() -> None:
+def test_shared_sick_leave_facts_mark_different_questions_as_duplicates(monkeypatch) -> None:
+    def validate(prompt, variables, schema):
+        return schema(items=[
+            {**{key: item[key] for key in ("case_id", "fact")},
+             "classification": "irrelevant" if item["case_id"] == "sick_b" else "relevant",
+             "reason": "Fixture review of the requested fact."}
+            for item in json.loads(variables["fact_candidates"])
+        ])
+    monkeypatch.setattr(evalqa, "call_json", validate)
     source = (
         "Employees may take 5 sick leave days without a certificate. "
         "Notify your supervisor promptly when illness prevents work. "
@@ -172,7 +194,7 @@ def test_shared_sick_leave_facts_mark_different_questions_as_duplicates() -> Non
 
     assert [case.id for case in kept] == ["sick_a"]
     assert report.dropped[0].case_id == "sick_b"
-    assert report.dropped[0].reason == "duplicate"
+    assert report.dropped[0].reason == "irrelevant_expected_fact"
 
 
 def test_oos_question_supported_by_documents_is_dropped(
@@ -362,7 +384,7 @@ def test_oos_validation_batches_and_reuses_cached_results(
         variables: dict[str, str | int],
         schema: type[evalqa.OOSValidationResult],
     ) -> evalqa.OOSValidationResult:
-        assert prompt_file == "evalgen_out_of_scope.md"
+        assert prompt_file == "evalqa_scope.md"
         assert schema is evalqa.OOSValidationResult
         candidates = json.loads(str(variables["candidates"]))
         call_sizes.append(len(candidates))
@@ -482,7 +504,7 @@ def test_structured_requirement_reference_is_verified(
     _install_oos_validator(
         monkeypatch,
         "genuinely_out_of_scope",
-        "must_answer_topics[0]",
+        "scope[0]",
     )
 
     kept, report = qa_filter(
@@ -547,3 +569,104 @@ def test_filter_output_is_deterministic() -> None:
     second_result = qa_filter(cases, provenance, all_chunks)
 
     assert first_result == second_result
+
+
+
+def test_oos_can_review_keyword_matches_without_answering_quotes(monkeypatch):
+    question = "How do I renew an expired passport through the portal?"
+    case = _case("outside", question, [], category="out_of_scope")
+    retrieved = []
+    _install_oos_validator(
+        monkeypatch, "genuinely_out_of_scope", "scope[0]", capture_candidates=retrieved,
+    )
+    kept, _ = qa_filter(
+        [case], {}, [_chunk("Annual leave requests use the employee portal.")],
+        requirements=_requirements(),
+    )
+    assert kept == [case]
+    assert retrieved[0]["retrieved_passages"]
+    verdict = evalqa.OOSValidationFinding(
+        case_id=case.id, classification="genuinely_out_of_scope",
+        scope_evidence="scope[0]", reason="The question asks to renew a passport.",
+        reviewed_passage_ids=["unseen"],
+    )
+    verified = evalqa._verified_finding(
+        verdict, _requirements(), retrieved[0]["retrieved_passages"], question,
+    )
+    assert verified.classification == "uncertain"
+
+
+@pytest.mark.parametrize(("question", "fact", "source"), [
+    ("How long does the recalibration cycle take?", "20 minutes", "The recalibration cycle takes 20 minutes."),
+    ("How often are pressure sensors calibrated?", "14 days", "Pressure sensor calibration is performed every 14 days."),
+    ("How many samples are required?", "3", "3 samples are required."),
+    ("How much does a replacement sensor cost?", "45 USD", "A replacement sensor costs 45 USD."),
+    ("When is the inspection report due?", "Friday", "The inspection report is due on Friday."),
+    ("Who is responsible for calibration?", "Jo Reed", "Jo Reed is responsible for calibration."),
+    ("Where are spare sensors stored?", "Room A", "Spare sensors are stored in Room A."),
+])
+def test_short_fact_is_verified_against_the_exact_assertion(monkeypatch, question, fact, source):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("An exact answering sentence does not need semantic review")
+
+    monkeypatch.setattr(evalqa, "call_json", unexpected_call)
+    case = _case("short", question, [fact])
+    kept, _ = qa_filter([case], {case.id: [source]}, [_chunk(source)])
+    assert kept == [case]
+
+
+@pytest.mark.parametrize(("question", "fact", "source", "reason"), [
+    ("How long does the recalibration cycle take?", "14 minutes",
+     "The recalibration cycle takes 20 minutes. Setup takes 14 minutes.", "irrelevant_expected_fact"),
+    ("How often are pressure sensors calibrated?", "30 days",
+     "Pressure sensor calibration is performed every 14 days. Audit occurs every 30 days.",
+     "irrelevant_expected_fact"),
+    ("How long does the recalibration cycle take?", "20 minutes",
+     "The temperature sensor check takes 20 minutes.", "expected_fact_relevance_uncertain"),
+    ("How often are pressure sensors calibrated?", "14 days",
+     "Pressure sensors are manufactured on site. The safety audit is performed every 14 days.",
+     "expected_fact_relevance_uncertain"),
+    ("What is the relay price in USD?", "20 USD",
+     "A fuse costs 20 USD.", "expected_fact_relevance_uncertain"),
+])
+def test_short_fact_needs_the_right_subject_relationship_and_value(monkeypatch, question, fact, source, reason):
+    calls = []
+
+    def review(prompt, variables, schema):
+        calls.append(prompt)
+        return schema(items=[
+            dict(case_id=item["case_id"], fact=item["fact"], classification="uncertain",
+                 reason="The evidence does not establish the requested relation.")
+            for item in json.loads(variables["fact_candidates"])
+        ])
+
+    monkeypatch.setattr(evalqa, "call_json", review)
+    case = _case("short", question, [fact])
+    kept, report = qa_filter([case], {case.id: [source]}, [_chunk(source)])
+    assert kept == []
+    assert report.dropped[0].reason == reason
+    assert bool(calls) == (reason == "expected_fact_relevance_uncertain")
+
+
+@pytest.mark.parametrize(("classification", "supporting", "text", "expected"), [
+    ("in_scope_supported", ["verified"], "Pressure sensor calibration is performed every 14 days.", "in_scope_supported"),
+    ("in_scope_supported", ["verified"], "Temperature sensor calibration is performed every 14 days.", "uncertain"),
+    ("in_scope_supported", ["unknown"], "Pressure sensor calibration is performed every 14 days.", "uncertain"),
+    ("in_scope_unsupported", [], "Temperature sensor calibration is performed every 14 days.", "in_scope_unsupported"),
+    ("genuinely_out_of_scope", [], "Pressure sensor calibration is performed every 14 days.", "genuinely_out_of_scope"),
+])
+def test_missing_scope_quote_recovery_is_bound_to_the_referenced_passage(classification, supporting, text, expected):
+    sentence = "Pressure sensor calibration is performed every 14 days."
+    question = "How often are pressure sensors calibrated?"
+    if classification == "genuinely_out_of_scope":
+        question = "How do I renew my passport?"
+    finding = evalqa.OOSValidationFinding(
+        case_id="scope", classification=classification, reason="Model judgment.",
+        scope_evidence="scope[0]", reviewed_passage_ids=["verified"],
+        supporting_passage_ids=supporting,
+    )
+    verified = evalqa._verified_finding(
+        finding, _requirements(), [{"passage_id": "verified", "text": text}], question,
+    )
+    assert verified.classification == expected
+    assert verified.document_evidence == ([sentence] if expected == "in_scope_supported" else [])

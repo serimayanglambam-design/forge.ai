@@ -6,13 +6,15 @@ import random
 from pathlib import Path
 
 import forgeai.evalqa as evalqa
+from forgeai.eval_evidence import build_candidates
 from forgeai.loader import Doc, Chunk, chunk, chunk_all
-from forgeai.llm import BudgetExceeded, call_json
+from forgeai.llm import BudgetExceeded, call_json, current_budget
 from forgeai.retrieval import Retriever
 from forgeai.schemas import (
     DroppedCase,
     EvalCase,
     EvalQAReport,
+    FactEvidence,
     GenItem,
     GenItems,
     OOSItem,
@@ -222,6 +224,7 @@ def generate_evals_with_provenance(
     total_calls = 0
     failed_calls = 0
     first_error: str | None = None
+    exhausted = False
 
     def chunk_key(doc_id: str, chunk_item: Chunk) -> tuple[str, str, str]:
         return (doc_id, chunk_item.chunk_id, chunk_item.text)
@@ -255,7 +258,9 @@ def generate_evals_with_provenance(
         variables: dict[str, str | int],
         schema: type[GenItems] | type[OOSItems],
     ) -> GenItems | OOSItems | None:
-        nonlocal total_calls, failed_calls, first_error
+        nonlocal total_calls, failed_calls, first_error, exhausted
+        if exhausted:
+            return None
         total_calls += 1
         try:
             result = call_json(prompt_file, variables, schema)
@@ -263,7 +268,11 @@ def generate_evals_with_provenance(
                 raise ValueError(f"{prompt_file} returned no items")
             return result
         except BudgetExceeded:
-            raise
+            budget = current_budget()
+            if budget is None or not budget.budget_exhausted:
+                raise
+            exhausted = True
+            return None
         except Exception as error:
             failed_calls += 1
             if first_error is None:
@@ -281,6 +290,21 @@ def generate_evals_with_provenance(
     ) -> None:
         id_counts[prefix] += 1
         case_id = f"{prefix}_{id_counts[prefix]:03d}"
+        facts = item.expected_key_facts if isinstance(item, GenItem) else []
+        evidence = []
+        for index, fact in enumerate(facts):
+            try:
+                normalized = evalqa.normalize_expected_fact(fact)
+            except ValueError:
+                continue
+            passages = [passage for passage in source_chunks
+                        if evalqa._normalize(normalized) in evalqa._normalize(passage.text)]
+            if len(passages) == 1:
+                passage = passages[0]
+                evidence.append(FactEvidence(
+                    fact_index=index, doc_id=passage.doc_id,
+                    passage_id=passage.chunk_id, quote=normalized,
+                ))
         cases.append(
             EvalCase(
                 id=case_id,
@@ -291,6 +315,8 @@ def generate_evals_with_provenance(
                     item.expected_key_facts if isinstance(item, GenItem) else []
                 ),
                 should_refuse=should_refuse,
+                evidence=evidence,
+                generation_template=category if category_counts is not None else None,
             )
         )
         provenance[case_id] = [source_chunk.text for source_chunk in source_chunks]
@@ -358,7 +384,7 @@ def generate_evals_with_provenance(
                 if not multidoc_pairs:
                     break
                 chunk_a, chunk_b = multidoc_pairs[
-                    pair_index % len(multidoc_pairs)
+                    ((seed if category_counts is not None else 0) + pair_index) % len(multidoc_pairs)
                 ]
                 doc_id_a = chunk_a.doc_id
                 doc_id_b = chunk_b.doc_id
@@ -466,7 +492,7 @@ def generate_evals_with_provenance(
                     should_refuse=True,
                 )
 
-    if total_calls and failed_calls > total_calls / 2:
+    if not exhausted and not cases and total_calls and failed_calls > total_calls / 2:
         raise RuntimeError(
             f"More than half of evaluation generation calls failed. "
             f"First error: {first_error}"
@@ -509,7 +535,8 @@ def generate_until(
     combined_cases: list[EvalCase] = []
     combined_provenance: dict[str, list[str]] = {}
     kept_cases: list[EvalCase] = []
-    report: EvalQAReport
+    report = EvalQAReport(generated=0, kept=0, dropped=[], kept_by_category={}, dropped_by_reason={})
+    stopped_for_budget = False
     rounds_used = 0
     validation_cache: dict[str, evalqa.OOSValidationFinding] = {}
     available_doc_ids = {
@@ -518,7 +545,7 @@ def generate_until(
         if len(chunk_item.text) >= 200
     }
     feasible_categories = {"out_of_scope"}
-    if all_chunks:
+    if available_doc_ids or any(doc.kind == "csv" for doc in docs):
         feasible_categories.update({"answerable", "edge_ambiguous"})
     if len(available_doc_ids) > 1:
         feasible_categories.add("edge_multidoc")
@@ -530,7 +557,63 @@ def generate_until(
     category_targets = _coverage_targets(min_kept, len(available_doc_ids))
     fact_validation_cache: dict[tuple[str, str], evalqa.ExpectedFactFinding] = {}
 
+    source_candidates = {
+        case.id: case for case in build_candidates(docs, all_chunks)
+    } if min_kept >= 20 and max_rounds else {}
+    category_keys = {
+        "answerable": "answerable", "edge_multidoc": "multidoc",
+        "edge_ambiguous": "ambiguous", "out_of_scope": "out_of_scope",
+    }
+    source_quotas = category_targets.copy()
+    source_categories = {case.category for case in source_candidates.values()}
+    source_quotas["answerable"] = max(
+        source_quotas["answerable"],
+        min_kept - len(feasible_categories - source_categories)
+        - min(source_quotas["ambiguous"], sum(case.category == "edge_ambiguous" for case in source_candidates.values()))
+        - min(source_quotas["multidoc"], sum(case.category == "edge_multidoc" for case in source_candidates.values())),
+    )
+    for case in source_candidates.values():
+        category = category_keys[case.category]
+        if source_quotas[category] <= 0:
+            continue
+        combined_cases.append(case)
+        combined_provenance[case.id] = list(dict.fromkeys(
+            item.quote for item in case.evidence
+        ))
+        source_quotas[category] -= 1
+    def filter_candidates() -> None:
+        nonlocal kept_cases, report, stopped_for_budget
+        try:
+            kept_cases, report = evalqa.qa_filter(
+                combined_cases, combined_provenance, all_chunks, requirements=requirements,
+                require_oos_validation=True, validation_cache=validation_cache,
+                fact_validation_cache=fact_validation_cache, source_candidates=source_candidates,
+            )
+        except BudgetExceeded:
+            budget = current_budget()
+            if budget is None or not budget.budget_exhausted:
+                raise
+            stopped_for_budget = True
+
+    def fill_from_source_pool(target: int) -> None:
+        used_ids = {case.id for case in combined_cases}
+        for case in source_candidates.values():
+            if stopped_for_budget or len(kept_cases) >= target:
+                break
+            if case.id in used_ids:
+                continue
+            combined_cases.append(case)
+            combined_provenance[case.id] = list(dict.fromkeys(item.quote for item in case.evidence))
+            filter_candidates()
+
+    if combined_cases:
+        filter_candidates()
+        missing = feasible_categories - {case.category for case in kept_cases}
+        fill_from_source_pool(min_kept - len(missing))
+
     for round_index in range(max_rounds if min_kept else 0):
+        if stopped_for_budget or (len(kept_cases) >= min_kept and category_coverage_complete(kept_cases)):
+            break
         kept_counts = {
             "answerable": sum(case.category == "answerable" for case in kept_cases),
             "multidoc": sum(case.category == "edge_multidoc" for case in kept_cases),
@@ -541,6 +624,15 @@ def generate_until(
             category: max(0, target - kept_counts[category])
             for category, target in category_targets.items()
         }
+        if source_candidates:
+            count_gap = max(0, min_kept - len(kept_cases))
+            category_deficits = {
+                key: min(max(count_gap, 2), category_deficits[key]) if kept_counts[key] == 0 else 0
+                for key in category_deficits
+            }
+            remaining = max(0, count_gap - sum(category_deficits.values()))
+            if remaining:
+                category_deficits["answerable"] += remaining
         category_deficits = _bounded_counts(category_deficits)
         if not any(category_deficits.values()) and len(kept_cases) >= min_kept:
             break
@@ -584,30 +676,18 @@ def generate_until(
             combined_cases.append(case.model_copy(update={"id": case_id}))
             combined_provenance[case_id] = round_provenance.get(case.id, [])
 
-        kept_cases, report = evalqa.qa_filter(
-            combined_cases,
-            combined_provenance,
-            all_chunks,
-            requirements=requirements,
-            require_oos_validation=True,
-            validation_cache=validation_cache,
-            fact_validation_cache=fact_validation_cache,
-        )
+        budget = current_budget()
+        if budget is not None and budget.budget_exhausted:
+            stopped_for_budget = True
+            break
+        filter_candidates()
         if (
             len(kept_cases) >= min_kept
             and category_coverage_complete(kept_cases)
         ):
             break
 
-    if rounds_used == 0:
-        kept_cases, report = evalqa.qa_filter(
-            combined_cases,
-            combined_provenance,
-            all_chunks,
-            requirements=requirements,
-            require_oos_validation=True,
-            validation_cache=validation_cache,
-        )
+    fill_from_source_pool(min_kept)
 
     all_categories = {
         "answerable",
@@ -657,8 +737,29 @@ def generate_until(
     report = report.model_copy(
         update={
             "rounds_used": rounds_used,
+            "minimum_cases": min_kept,
+            "required_categories": sorted(feasible_categories) if min_kept else [],
+            "generated": len(combined_cases),
+            "unreviewed_case_ids": sorted(
+                {case.id for case in combined_cases}
+                - {case.id for case in kept_cases}
+                - {drop.case_id for drop in report.dropped}
+            ),
+            "infeasible_categories": {
+                category: (
+                    "Fewer than two eligible source documents."
+                    if category == "edge_multidoc" else "No eligible text passages or CSV data."
+                )
+                for category in unavailable_categories
+            },
+            "candidates": combined_cases,
+            "candidate_provenance": combined_provenance,
+            "prompt_files": [
+                _PROMPT_ANSWERABLE, _PROMPT_MULTIDOC, _PROMPT_AMBIGUOUS,
+                _PROMPT_OUT_OF_SCOPE, "evalqa_scope.md", "evalqa_relevance.md",
+            ],
             "target_met": (
-                len(kept_cases) >= min_kept
+                not stopped_for_budget and len(kept_cases) >= min_kept
                 and category_coverage_complete(kept_cases)
             ),
         }

@@ -215,13 +215,15 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
         run_status_data.get(
             "status",
             "incomplete"
-            if evaluation_scores.get("status") == "incomplete"
+            if evaluation_scores.get("status") in {"incomplete", "not_started"}
             else "completed",
         )
     )
     incomplete_run = run_status == "incomplete"
     stopped_by_human = run_status == "stopped_by_human"
-    evaluation_not_started = incomplete_run or stopped_by_human
+    evaluation_not_started = (
+        incomplete_run or stopped_by_human or evaluation_scores.get("status") == "not_started"
+    )
     optimization_complete = evaluation_scores.get(
         "optimization_evaluation_complete"
     )
@@ -317,6 +319,11 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
         "generated": generated,
         "kept": kept,
         "target_met": target_met_value,
+        "suite_ready": target_met_value,
+        "infeasible_categories": _mapping(eval_report.get("infeasible_categories")),
+        "evaluation_execution_status": evaluation_scores.get(
+            "status", "not_started" if evaluation_not_started else "unknown"
+        ),
         "pass_rate": (
             final_pass_rate
             if not evaluation_not_started
@@ -473,7 +480,9 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
             f"- Generated: {generated}",
             f"- Kept: {kept}",
             f"- Drop reasons: {drop_text}",
-            f"- Minimum target met: {target_met}",
+            f"- Suite ready: {target_met}",
+            *(f"- Infeasible category {name}: {reason}" for name, reason in
+              _mapping(eval_report.get("infeasible_categories")).items()),
             "",
             "## Evaluation scores",
             *evaluation_lines,
@@ -504,7 +513,7 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
             (
                 f"Run status: {run_status}. Observed pass rate: {final_pass_rate:.1%} across "
                 f"{len(final_results)} judged cases."
-                if final_results
+                if final_results and not evaluation_not_started
                 else (
                     (
                         "The run was stopped by human decision before baseline "

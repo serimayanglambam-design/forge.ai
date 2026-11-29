@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Literal
@@ -180,6 +181,21 @@ def _fuzzy_contains(fact: str, source: str) -> bool:
     return False
 
 
+def normalize_expected_fact(fact: str) -> str:
+    value = fact.strip()
+    if value.startswith(("{", "[", '"')):
+        try:
+            decoded = json.loads(value)
+        except ValueError as error:
+            raise ValueError("Malformed expected-fact wrapper") from error
+        if not isinstance(decoded, dict) or set(decoded) != {"fact"} or not isinstance(decoded["fact"], str):
+            raise ValueError("Expected a single string fact")
+        value = decoded["fact"].strip()
+    if not value:
+        raise ValueError("Empty expected fact")
+    return value
+
+
 def _fact_matches(fact: str, source_text: str) -> bool:
     normalized_fact = _normalize(fact)
     if not normalized_fact:
@@ -294,6 +310,80 @@ def _measurement_dimensions(text: str, is_question: bool) -> set[str]:
     return dimensions
 
 
+_NUMBER = r"\d+(?:\.\d+)?"
+_INTERVAL = rf"{_NUMBER} (?:(?:business|working|calendar) )?(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)"
+_AMOUNT = rf"(?:[$??]{_NUMBER}|{_NUMBER} (?:USD|EUR|GBP|CAD|AUD))"
+_CLOCK_OR_DAY = r"(?:\d{1,2}:\d{2}(?: [ap]m)?|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+_PERSON = r"(?-i:[A-Z][a-z]+(?: [A-Z][a-z]+){1,2})|the (?:[a-z]+ ){0,2}(?:manager|supervisor|officer|director|lead|administrator)"
+_LOCATION = r"(?:room|building|warehouse|site|lab|shelf|cabinet|bay) [a-z0-9]+(?:-[a-z0-9]+)?"
+
+
+def _short_answer_pattern(question: str) -> re.Pattern[str] | None:
+    """Map explicit question forms to direct assertions about the same subject."""
+    question = " ".join(question.strip().removesuffix("?").split()).casefold()
+    rules = (
+        (r"how long does (.+) take", rf"(?:the )?{{subject}} takes (?P<value>{_INTERVAL})"),
+        (r"how often does (.+) occur", rf"(?:the )?{{subject}} occurs every (?P<value>{_INTERVAL})"),
+        (r"how often is (.+) performed", rf"(?:the )?{{subject}} is performed every (?P<value>{_INTERVAL})"),
+        (r"how many (.+) are required", rf"(?P<value>{_NUMBER} {{subject}}) are required"),
+        (r"how much does (.+) cost", rf"(?:the )?{{subject}} costs (?P<value>{_AMOUNT})"),
+        (r"when is (.+) due", rf"(?:the )?{{subject}} is due (?:by |on |at )?(?P<value>{_CLOCK_OR_DAY})"),
+        (r"who is responsible for (.+)", rf"(?P<value>{_PERSON}) is responsible for (?:the )?{{subject}}"),
+        (r"where (?:is|are) (.+) stored", rf"(?:the )?{{subject}} (?:is|are) stored (?:in|at|on) (?P<value>{_LOCATION})"),
+    )
+    for question_rule, assertion in rules:
+        match = re.fullmatch(question_rule, question)
+        if match:
+            subject = re.escape(match[1].removeprefix("the "))
+            return re.compile(assertion.replace("{subject}", subject), re.IGNORECASE)
+
+    match = re.fullmatch(r"how often (?:is|are) (.+) (calibrated|inspected|tested)", question)
+    if match:
+        subject, verb = match.groups()
+        subject = subject.removeprefix("the ")
+        singular = subject.removesuffix("s") if not subject.endswith("ss") else subject
+        action = {"calibrated": "calibration", "inspected": "inspection", "tested": "testing"}[verb]
+        return re.compile(
+            rf"(?:the )?(?:{re.escape(subject)} (?:is|are) {verb}|"
+            rf"{re.escape(singular)} {action} is performed) every (?P<value>{_INTERVAL})",
+            re.IGNORECASE,
+        )
+    return None
+
+
+def _short_answer_evidence(pattern: re.Pattern[str], source: str) -> list[tuple[str, str]]:
+    evidence = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", source):
+        sentence = sentence.strip()
+        if not sentence.endswith("."):
+            continue
+        match = pattern.fullmatch(" ".join(sentence[:-1].split()))
+        if match:
+            evidence.append((match["value"].casefold(), sentence))
+    return evidence
+
+
+def _short_answer_relevance(question: str, fact: str, source: str, pattern: re.Pattern[str]) -> bool | None:
+    values = {value for value, _ in _short_answer_evidence(pattern, source)}
+    if len(values) != 1:
+        return None
+    value = next(iter(values))
+    candidate = " ".join(fact.strip().removesuffix(".").casefold().split())
+    if question.strip().casefold().startswith("how often "):
+        candidate = candidate.removeprefix("every ")
+    expected_number = re.fullmatch(rf"({_NUMBER})(.*)", value)
+    candidate_number = re.fullmatch(rf"({_NUMBER})(.*)", candidate)
+    if question.strip().casefold().startswith("how many ") and expected_number and re.fullmatch(_NUMBER, candidate):
+        candidate += expected_number[2]
+        candidate_number = re.fullmatch(rf"({_NUMBER})(.*)", candidate)
+    if candidate == value:
+        return True
+    # Values in other units may be legitimate conversions.
+    if expected_number and candidate_number and expected_number[2] == candidate_number[2]:
+        return Decimal(expected_number[1]) == Decimal(candidate_number[1])
+    return None
+
+
 def _fact_question_relevance(question: str, fact: str) -> bool | None:
     question_dimensions = _measurement_dimensions(question, is_question=True)
     fact_dimensions = _measurement_dimensions(fact, is_question=False)
@@ -303,7 +393,13 @@ def _fact_question_relevance(question: str, fact: str) -> bool | None:
         and not question_dimensions.intersection(fact_dimensions)
     ):
         return False
-    if _relevance_tokens(question).intersection(_relevance_tokens(fact)):
+    # A bare value needs sentence-level evidence or semantic review, even
+    # when a unit such as USD also appears in the question.
+    if re.fullmatch(rf"(?:{_INTERVAL}|{_AMOUNT}|{_NUMBER}|{_CLOCK_OR_DAY})\.?", fact.strip(), re.I):
+        return None
+    question_tokens = _relevance_tokens(question) - _TIME_TERMS
+    fact_tokens = _relevance_tokens(fact) - _TIME_TERMS
+    if fact_tokens and fact_tokens.issubset(question_tokens) and (len(fact_tokens) >= 2 or question_dimensions & fact_dimensions):
         return True
     return None
 
@@ -313,27 +409,37 @@ def _validate_expected_fact_relevance(
     provenance: dict[str, list[str]],
     validation_cache: dict[tuple[str, str], ExpectedFactFinding],
 ) -> None:
-    pending: list[dict[str, str]] = []
+    pending: list[dict[str, str | list[str]]] = []
     for case in cases:
         if case.category == "out_of_scope" or not case.expected_key_facts:
             continue
         source_text = "\n".join(provenance.get(case.id, []))
         if any(not _fact_matches(fact, source_text) for fact in case.expected_key_facts):
             continue
+        pattern = _short_answer_pattern(case.question)
         for fact in case.expected_key_facts:
             cache_key = (case.id, fact)
             if cache_key in validation_cache:
                 continue
-            relevance = _fact_question_relevance(case.question, fact)
+            relevance = (
+                _short_answer_relevance(case.question, fact, source_text, pattern)
+                if pattern is not None else None
+            )
+            if relevance is None:
+                lexical = _fact_question_relevance(case.question, fact)
+                if pattern is None or lexical is False:
+                    relevance = lexical
+            if relevance is True and case.category == "edge_ambiguous" and case.generation_template:
+                relevance = None
             if relevance is not None:
                 validation_cache[cache_key] = ExpectedFactFinding(
                     case_id=case.id,
                     fact=fact,
                     classification="relevant" if relevance else "irrelevant",
                     reason=(
-                        "The expected fact matches the question's subject."
+                        "The expected fact answers the requested relationship."
                         if relevance
-                        else "The expected fact requests a different measurement."
+                        else "The expected fact conflicts with the requested measurement or its source value."
                     ),
                 )
                 continue
@@ -343,6 +449,8 @@ def _validate_expected_fact_relevance(
                     "question": case.question,
                     "fact": fact,
                     "source_evidence": source_text[:2400],
+                    "category": case.category,
+                    "other_expected_facts": [item for item in case.expected_key_facts if item != fact],
                 }
             )
 
@@ -350,7 +458,7 @@ def _validate_expected_fact_relevance(
         batch = pending[start : start + _FACT_VALIDATION_BATCH_SIZE]
         try:
             result = call_json(
-                "evalgen_answerable.md",
+                "evalqa_relevance.md",
                 {
                     "operation": "validate_facts",
                     "n": len(batch),
@@ -411,6 +519,8 @@ class OOSValidationFinding(BaseModel):
     reason: str = Field(min_length=1)
     scope_evidence: str = ""
     document_evidence: list[str] = Field(default_factory=list)
+    reviewed_passage_ids: list[str] = Field(default_factory=list)
+    supporting_passage_ids: list[str] = Field(default_factory=list)
 
 
 class OOSValidationResult(BaseModel):
@@ -466,6 +576,7 @@ def _retrieved_passages(
     return [
         {
             "doc_id": all_chunks[index].doc_id,
+            "passage_id": all_chunks[index].chunk_id,
             "score": float(scores[index]),
             "text": all_chunks[index].text,
         }
@@ -551,8 +662,9 @@ def _required_refusal_topic(
         return None
     matched_refusals = [
         topic
-        for topic in requirements.must_refuse_topics + requirements.unsupported_topics
-        if _topic_matches_question(question, topic)
+        for topic in requirements.must_refuse_topics
+        if any(_topic_matches_question(question, part)
+               for part in re.split(r"\s+(?:and|or)\s+|[;,]", topic, flags=re.I))
     ]
     if not matched_refusals:
         return None
@@ -568,83 +680,50 @@ def _verified_finding(
     finding: OOSValidationFinding,
     requirements: Requirements,
     retrieved_passages: list[dict[str, str | float]],
+    question: str = "",
 ) -> OOSValidationFinding:
     if finding.classification == "uncertain":
         return finding
 
-    passage_texts = [str(passage["text"]) for passage in retrieved_passages]
-    verified_document_evidence = [
-        evidence
-        for evidence in finding.document_evidence
-        if any(_fact_matches(evidence, passage) for passage in passage_texts)
-    ]
-    scope_evidence_valid = _scope_evidence_is_valid(
-        finding,
-        requirements,
-        retrieved_passages,
-    ) or (
-        finding.classification == "in_scope_supported"
-        and bool(verified_document_evidence)
+    passages = {str(passage["passage_id"]): str(passage["text"]) for passage in retrieved_passages}
+    reviewed = finding.reviewed_passage_ids
+    supporting = finding.supporting_passage_ids
+    quotes = finding.document_evidence
+    if (
+        finding.classification == "in_scope_supported" and not quotes and supporting
+        and len(supporting) == len(set(supporting))
+        and all(passage_id in passages for passage_id in supporting)
+        and (pattern := _short_answer_pattern(question)) is not None
+    ):
+        matches = [_short_answer_evidence(pattern, passages[passage_id]) for passage_id in supporting]
+        if all(len(items) == 1 for items in matches) and len({items[0][0] for items in matches}) == 1:
+            quotes = [items[0][1] for items in matches]
+            finding = finding.model_copy(update={"document_evidence": quotes})
+    verified_quotes = len(supporting) == len(quotes) and all(
+        passage_id in passages and bool(_normalize(quote)) and _normalize(quote) in _normalize(passages[passage_id])
+        for passage_id, quote in zip(supporting, quotes)
     )
-    if not scope_evidence_valid:
-        return finding.model_copy(
-            update={
-                "classification": "uncertain",
-                "reason": (
-                    "Scope evidence was not verifiable in the requirements. "
-                    + finding.reason
-                ),
-            }
-        )
-
-    if finding.classification == "in_scope_supported":
-        if not verified_document_evidence:
-            return finding.model_copy(
-                update={
-                    "classification": "uncertain",
-                    "reason": (
-                        "No cited document evidence could be verified in the "
-                        "retrieved passages. " + finding.reason
-                    ),
-                }
-            )
-    elif (
-        finding.classification == "genuinely_out_of_scope"
-        and retrieved_passages
-        and not verified_document_evidence
+    explicitly_oos = finding.scope_evidence.strip().casefold() in {"scope[0]", requirements.scope.strip().casefold()} or (
+        finding.scope_evidence.strip().casefold().startswith("must_refuse_topics[")
+    )
+    reason = None
+    if not _scope_evidence_is_valid(finding, requirements, retrieved_passages):
+        reason = "Scope evidence was not verifiable in the requirements."
+    elif set(reviewed) != set(passages) or len(reviewed) != len(set(reviewed)):
+        reason = "Retrieved passages were not explicitly checked against the question."
+    elif not verified_quotes:
+        reason = "Supporting passage IDs or quotes could not be verified."
+    elif finding.classification == "genuinely_out_of_scope" and (
+        quotes or not explicitly_oos
+        or any(_topic_matches_question(question, topic) for topic in requirements.must_answer_topics)
     ):
-        return finding.model_copy(
-            update={
-                "classification": "uncertain",
-                "reason": (
-                    "Retrieved passages were not explicitly checked against "
-                    "the question. " + finding.reason
-                ),
-            }
-        )
-    elif finding.document_evidence and not verified_document_evidence:
-        return finding.model_copy(
-            update={
-                "classification": "uncertain",
-                "reason": (
-                    "Document evidence was not verifiable in the retrieved "
-                    "passages. " + finding.reason
-                ),
-            }
-        )
-    elif (
-        finding.classification == "genuinely_out_of_scope"
-        and verified_document_evidence
-    ):
-        return finding.model_copy(
-            update={
-                "classification": "uncertain",
-                "reason": (
-                    "The question was classified out of scope despite "
-                    "answer-like document evidence. " + finding.reason
-                ),
-            }
-        )
+        reason = "Out-of-scope classification contradicts the supporting evidence or scope reference."
+    elif finding.classification == "in_scope_supported" and not quotes:
+        reason = "No cited document evidence could be verified in the retrieved passages."
+    elif finding.classification == "in_scope_unsupported" and quotes:
+        reason = "The unsupported classification included answering evidence."
+    if reason:
+        return finding.model_copy(update={"classification": "uncertain", "reason": reason + " " + finding.reason})
     return finding
 
 
@@ -695,7 +774,7 @@ def _validate_oos_cases(
         ]
         try:
             result = call_json(
-                "evalgen_out_of_scope.md",
+                "evalqa_scope.md",
                 {
                     "operation": "validate",
                     "scope": requirements.scope,
@@ -742,6 +821,7 @@ def _validate_oos_cases(
                     findings[0],
                     requirements,
                     passages_by_case[case.id],
+                    case.question,
                 )
             else:
                 retry_cases.append(case)
@@ -760,7 +840,7 @@ def _validate_oos_cases(
             ]
             try:
                 retry_result = call_json(
-                    "evalgen_out_of_scope.md",
+                    "evalqa_scope.md",
                     {
                         "operation": "validate",
                         "scope": requirements.scope,
@@ -821,6 +901,7 @@ def _validate_oos_cases(
                     findings[0],
                     requirements,
                     passages_by_case[case.id],
+                    case.question,
                 )
 
 
@@ -832,6 +913,7 @@ def qa_filter(
     require_oos_validation: bool = False,
     validation_cache: dict[str, OOSValidationFinding] | None = None,
     fact_validation_cache: dict[tuple[str, str], ExpectedFactFinding] | None = None,
+    source_candidates: dict[str, EvalCase] | None = None,
 ) -> tuple[list[EvalCase], EvalQAReport]:
     """Keep only deterministic, grounded, and well-formed evaluation cases."""
     tokenized_chunks = [_bm25_tokens(chunk_item.text) for chunk_item in all_chunks]
@@ -852,33 +934,12 @@ def qa_filter(
         )
         if refusal_topic is None:
             continue
-        topic_index = next(
-            (
-                index
-                for index, topic in enumerate(
-                    requirements.must_refuse_topics + requirements.unsupported_topics
-                )
-                if topic == refusal_topic
-            ),
-            None,
-        )
-        if topic_index is None:
-            continue
-        list_name = (
-            "must_refuse_topics"
-            if topic_index < len(requirements.must_refuse_topics)
-            else "unsupported_topics"
-        )
-        adjusted_index = (
-            topic_index
-            if list_name == "must_refuse_topics"
-            else topic_index - len(requirements.must_refuse_topics)
-        )
+        topic_index = requirements.must_refuse_topics.index(refusal_topic)
         validation_cache[case.id] = OOSValidationFinding(
             case_id=case.id,
             classification="genuinely_out_of_scope",
             reason="The request is explicitly listed as a refusal requirement.",
-            scope_evidence=f"{list_name}[{adjusted_index}]",
+            scope_evidence=f"must_refuse_topics[{topic_index}]",
         )
     oos_cases = [
         case
@@ -893,7 +954,58 @@ def qa_filter(
             bm25,
             validation_cache,
         )
-    _validate_expected_fact_relevance(cases, provenance, fact_validation_cache)
+    original_cases = {case.id: case for case in cases}
+    malformed_ids = set()
+    normalized_cases = []
+    for case in cases:
+        try:
+            facts = [normalize_expected_fact(fact) for fact in case.expected_key_facts]
+        except ValueError:
+            malformed_ids.add(case.id)
+            normalized_cases.append(case)
+            continue
+        normalized_cases.append(case.model_copy(update={"expected_key_facts": facts}))
+    cases = normalized_cases
+    chunks_by_id = {chunk.chunk_id: chunk for chunk in all_chunks}
+    source_candidates = source_candidates or {}
+    def evidence_words(text: str) -> str:
+        # Preserve decimal points while ignoring sentence boundaries.
+        return " ".join(re.sub(r"(?<!\d)\.|\.(?!\d)", " ", _normalize(text)).split())
+
+    def has_bound_evidence(case: EvalCase) -> bool:
+        if not case.evidence or len(case.evidence) != len(case.expected_key_facts):
+            return False
+        if {item.fact_index for item in case.evidence} != set(range(len(case.expected_key_facts))):
+            return False
+        if {item.doc_id for item in case.evidence} != set(case.expected_sources):
+            return False
+        for item in case.evidence:
+            chunk = chunks_by_id.get(item.passage_id)
+            fact = evidence_words(case.expected_key_facts[item.fact_index])
+            quote = evidence_words(item.quote)
+            if not chunk or chunk.doc_id != item.doc_id or not fact or not quote:
+                return False
+            if f" {quote} " not in f" {evidence_words(chunk.text)} " or f" {fact} " not in f" {quote} ":
+                return False
+        return True
+
+    verified_evidence = {case.id for case in cases if has_bound_evidence(case)}
+    verified_templates = {
+        case.id for case in cases if case.id in verified_evidence and source_candidates.get(case.id) == case
+    }
+    for case in cases:
+        if case.id in verified_templates:
+            for fact in case.expected_key_facts:
+                fact_validation_cache[case.id, fact] = ExpectedFactFinding(
+                    case_id=case.id, fact=fact, classification="relevant",
+                    reason="The question and key were derived from the same verified rule or field.",
+                )
+    _validate_expected_fact_relevance(
+        [case for case in cases
+         if case.id not in malformed_ids and case.id not in source_candidates
+         and (not case.generation_template or case.id in verified_evidence)],
+        provenance, fact_validation_cache,
+    )
 
     kept: list[EvalCase] = []
     dropped: list[DroppedCase] = []
@@ -920,7 +1032,7 @@ def qa_filter(
             else []
         )
         audit = {
-            "candidate": case.model_dump(mode="json"),
+            "candidate": original_cases[case.id].model_dump(mode="json"),
             "provenance": source_texts,
             "validation": (
                 validation.model_dump(mode="json") if validation is not None else None
@@ -939,6 +1051,12 @@ def qa_filter(
 
     for case in cases:
         source_texts = provenance.get(case.id, [])
+        if case.id in malformed_ids:
+            drop(case, "malformed_expected_fact", "Expected facts must be plain text or a valid single-fact wrapper.")
+            continue
+        if case.id in source_candidates and case.id not in verified_templates:
+            drop(case, "invalid_evidence_reference", "Source template or its fact references could not be verified.")
+            continue
         if case.should_refuse != (case.category == "out_of_scope"):
             drop(
                 case,
@@ -947,6 +1065,13 @@ def qa_filter(
             )
             continue
         if case.category != "out_of_scope":
+            if case.generation_template and case.id not in verified_templates:
+                if case.expected_key_facts and case.id not in verified_evidence:
+                    drop(case, "invalid_evidence_reference", "Each generated fact needs a verified passage reference.")
+                    continue
+                if case.category == "edge_ambiguous" and len(case.expected_key_facts) < 2:
+                    drop(case, "missing_ambiguity", "An ambiguity case requires two documented interpretations.")
+                    continue
             if not case.expected_key_facts:
                 drop(case, "no_key_facts", "Non-OOS case has no expected key facts.")
                 continue
@@ -966,19 +1091,19 @@ def qa_filter(
                 continue
 
             if case.category == "edge_multidoc":
-                if len(source_texts) < 2:
+                if len(source_texts) != 2 or len(set(case.expected_sources)) != 2:
                     drop(
                         case,
                         "not_truly_multidoc",
-                        "Fewer than two source chunks were provided.",
+                        "Two distinct source documents and two passages are required.",
                     )
                     continue
                 first_source_has_fact = any(
-                    _fact_matches(fact, source_texts[0])
+                    _fact_matches(fact, source_texts[0]) and not _fact_matches(fact, source_texts[1])
                     for fact in case.expected_key_facts
                 )
                 second_source_has_fact = any(
-                    _fact_matches(fact, source_texts[1])
+                    _fact_matches(fact, source_texts[1]) and not _fact_matches(fact, source_texts[0])
                     for fact in case.expected_key_facts
                 )
                 if not first_source_has_fact or not second_source_has_fact:
@@ -1103,6 +1228,21 @@ def qa_filter(
                     and len(normalized_facts & earlier_facts) / smaller_fact_count
                     >= 0.5
                 )
+            if case.id in verified_templates and earlier_case.id in verified_templates:
+                current_refs = {(item.doc_id, item.quote, case.expected_key_facts[item.fact_index]) for item in case.evidence}
+                earlier_refs = {(item.doc_id, item.quote, earlier_case.expected_key_facts[item.fact_index]) for item in earlier_case.evidence}
+                same_intent = normalized_question == _normalize(earlier_case.question)
+                same_evidence = bool(current_refs) and current_refs.issubset(earlier_refs)
+                if case.category == "answerable" and earlier_case.category != "answerable":
+                    same_evidence = same_evidence or any(
+                        doc == other_doc and quote == other_quote and (fact in other_fact or other_fact in fact)
+                        for doc, quote, fact in current_refs for other_doc, other_quote, other_fact in earlier_refs
+                    )
+                # Distinct requested fields of one row remain distinct.
+                if same_intent or same_evidence:
+                    duplicate = True
+                    break
+                continue
             if similarity >= _DUPLICATE_JACCARD_MIN or facts_duplicate:
                 duplicate = True
                 break

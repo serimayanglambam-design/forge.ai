@@ -12,7 +12,11 @@ class Person(BaseModel):
     name: str
     age: int
 
-def test_call_json():
+def test_call_json(monkeypatch):
+    def respond(client, **kwargs):
+        assert kwargs["format"] == Person.model_json_schema()
+        return {"message": {"content": '{"name": "Priya", "age": 21}'}}
+    monkeypatch.setattr(llm.ollama.Client, "chat", respond)
     p = call_json("smoke.md", {"text": "Priya is 21 years old."}, Person)
     assert p.name == "Priya" and p.age == 21
 

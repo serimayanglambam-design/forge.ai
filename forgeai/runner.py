@@ -7,9 +7,10 @@ from typing import Any
 
 import ollama
 import typer
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from forgeai import config
+from forgeai.llm import BudgetExceeded
 from forgeai.loader import Chunk, chunk, load_folder
 from forgeai.retrieval import Retriever
 from forgeai.schemas import AgentDefinition
@@ -78,12 +79,85 @@ def _filter_unverified_citations(answer: str, available_doc_ids: list[str]) -> s
     return re.sub(r"\[([^\[\]]+)\]", replace_citation, answer)
 
 
+class AnswerClaim(BaseModel):
+    text: str = Field(min_length=1)
+    evidence_ids: list[str]
+
+
+class StructuredAnswer(BaseModel):
+    refused: bool
+    claims: list[AnswerClaim]
+
+
+def _evidence_tokens(text: str) -> list[str]:
+    return re.findall(r"\w+|[^\w\s]", text.casefold())
+
+
+def _claim_supported(claim: str, evidence: str) -> bool:
+    # Accept complete extractive statements, not fragments that can drop a qualifier.
+    def tokens(text: str) -> list[str]:
+        return _evidence_tokens(text.strip().rstrip(".?!"))
+
+    statements = [evidence, *re.split(r"(?<=[.!?])\s+|\n+", evidence)]
+    value = tokens(claim)
+    return bool(value) and any(value == tokens(statement) for statement in statements)
+
+
+def _structured_response(raw, evidence, refusal_phrase, chunk_ids, tool_calls):
+    issues = []
+    sources = []
+    rendered = []
+    refused = False
+    validated_passages = []
+    try:
+        response = StructuredAnswer.model_validate_json(raw)
+        refused = response.refused and not response.claims
+        if response.refused and response.claims or not response.refused and not response.claims:
+            issues.append({"reason": "invalid_refusal_or_empty_answer"})
+        for item in response.claims:
+            ids = list(dict.fromkeys(item.evidence_ids))
+            if not ids:
+                issues.append({"reason": "missing_citation", "claim": item.text})
+            names = []
+            for evidence_id in ids:
+                entry = evidence.get(evidence_id)
+                if entry is None:
+                    issues.append({"reason": "unknown_evidence_id", "id": evidence_id, "claim": item.text})
+                    continue
+                name, passage = entry
+                if not _claim_supported(item.text, passage):
+                    issues.append({"reason": "unsupported_claim", "id": evidence_id, "claim": item.text})
+                    continue
+                names.append(name)
+                validated_passages.append(passage)
+            if names and len(names) == len(ids):
+                sources.extend(names)
+                rendered.append(item.text + " " + " ".join(f"[{name}]" for name in dict.fromkeys(names)))
+    except ValueError:
+        issues.append({"reason": "invalid_structured_answer"})
+    return AgentResponse(
+        answer=refusal_phrase if refused else "\n".join(rendered) or "No verifiable answer was returned.",
+        sources=list(dict.fromkeys(sources)),
+        retrieved_chunk_ids=chunk_ids,
+        tool_calls=tool_calls,
+        refused=refused,
+        evidence_sources=list(dict.fromkeys(name for name, _ in evidence.values())),
+        verified_evidence=list(dict.fromkeys(validated_passages)),
+        citation_diagnostics={"raw": raw, "issues": issues, "evidence_ids": {
+            evidence_id: name for evidence_id, (name, _) in evidence.items()
+        }},
+    )
+
+
 class AgentResponse(BaseModel):
     answer: str
     sources: list[str]
     retrieved_chunk_ids: list[str]
     tool_calls: list[dict[str, Any]]
     refused: bool
+    evidence_sources: list[str] = Field(default_factory=list)
+    verified_evidence: list[str] = Field(default_factory=list)
+    citation_diagnostics: dict[str, Any] | None = None
 
 
 class Agent:
@@ -224,10 +298,19 @@ class Agent:
             results = self.retriever.search(question)
             retrieved_chunk_ids = [chunk_item.chunk_id for chunk_item, _ in results]
             retrieved_doc_ids = [chunk_item.doc_id for chunk_item, _ in results]
+            structured = self.definition.output_contract.structured_citations or config.STRUCTURED_CITATIONS
+            evidence = {
+                f"E{index}": (chunk_item.doc_id, chunk_item.text)
+                for index, (chunk_item, _) in enumerate(results, 1)
+            }
             sources_block = "\n\n".join(
                 f"[source: {chunk_item.doc_id}]\n{chunk_item.text}"
                 for chunk_item, _ in results
             )
+            if structured:
+                sources_block = "\n\n".join(
+                    f"{key} ({name})\n{passage}" for key, (name, passage) in evidence.items()
+                )
             user_content = (
                 f"{sources_block}\n\nQuestion: {question}"
                 if sources_block
@@ -253,9 +336,35 @@ class Agent:
                 }
                 if tool_schemas and tool_count < 3:
                     request["tools"] = tool_schemas
-                response = ollama.chat(**request)
+                if structured and (not tool_schemas or tool_count >= 3):
+                    response = {}
+                else:
+                    response = ollama.chat(**request)
                 assistant_message = self._member(response, "message", response)
                 tool_requests = self._message_tool_calls(assistant_message)
+
+                if structured and (not tool_requests or not tool_schemas or tool_count >= 3):
+                    final_evidence = "\n\n".join(
+                        f"{key} ({name})\n{passage}" for key, (name, passage) in evidence.items()
+                    )
+                    request.pop("tools", None)
+                    request["format"] = StructuredAnswer.model_json_schema()
+                    request["messages"] = [*messages, {
+                        "role": "user",
+                        "content": (
+                            "Return the structured answer to the original question. Copy complete "
+                            "supporting sentences or complete CSV row entries as individual claims "
+                            "and supply their evidence IDs. Do not include filenames in claim text. "
+                            "Set refused=true and claims=[] when the request must be refused.\n\n"
+                            + final_evidence
+                        ),
+                    }]
+                    response = ollama.chat(**request)
+                    raw = self._message_text(self._member(response, "message", response))
+                    return _structured_response(
+                        raw, evidence, self.definition.output_contract.refusal_phrase,
+                        retrieved_chunk_ids, recorded_tool_calls,
+                    )
 
                 if not tool_requests or not tool_schemas or tool_count >= 3:
                     answer = self._message_text(assistant_message)
@@ -287,6 +396,18 @@ class Agent:
                             and source_file not in tool_source_ids
                         ):
                             tool_source_ids.append(source_file)
+                        if structured and isinstance(source_file, str) and source_file.strip():
+                            rows = result.get("rows", [])
+                            if isinstance(rows, list):
+                                for row in rows[:20]:
+                                    if not isinstance(row, dict) or not row:
+                                        continue
+                                    line = " | ".join(f"{key}: {value}" for key, value in row.items())
+                                    evidence[f"E{len(evidence) + 1}"] = (source_file, line)
+                            if "exact_result" in result:
+                                query = json.dumps(self._serializable(arguments), ensure_ascii=False, sort_keys=True)
+                                line = f"CSV query {query} returned {result['exact_result']}."
+                                evidence[f"E{len(evidence) + 1}"] = (source_file, line)
                     recorded_tool_calls.append(
                         {
                             "name": name,
@@ -317,7 +438,10 @@ class Agent:
                 retrieved_chunk_ids=retrieved_chunk_ids,
                 tool_calls=recorded_tool_calls,
                 refused=refusal_phrase.casefold() in answer.casefold(),
+                evidence_sources=tool_source_ids,
             )
+        except BudgetExceeded:
+            raise
         except Exception as error:
             return AgentResponse(
                 answer=f"Error: {error}",

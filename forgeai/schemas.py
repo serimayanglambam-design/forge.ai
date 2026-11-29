@@ -20,6 +20,7 @@ class OutputContract(BaseModel):
     require_citations: bool = True
     refusal_phrase: str = "I can't answer that from the provided documents."
     max_words: int = 150
+    structured_citations: bool = False
 
 class AgentDefinition(BaseModel):
     name: str
@@ -30,6 +31,13 @@ class AgentDefinition(BaseModel):
     output_contract: OutputContract
     version: int = 1
 
+class FactEvidence(BaseModel):
+    fact_index: int
+    doc_id: str
+    passage_id: str
+    quote: str
+
+
 class EvalCase(BaseModel):
     id: str
     category: Literal["answerable", "out_of_scope", "edge_ambiguous", "edge_multidoc"]
@@ -37,6 +45,8 @@ class EvalCase(BaseModel):
     expected_sources: list[str] = []
     expected_key_facts: list[str] = []
     should_refuse: bool = False
+    evidence: list[FactEvidence] = Field(default_factory=list)
+    generation_template: str | None = None
 
 class DroppedCase(BaseModel):
     case_id: str
@@ -51,6 +61,13 @@ class EvalQAReport(BaseModel):
     dropped_by_reason: dict[str, int]
     rounds_used: int = 0
     target_met: bool | None = None
+    minimum_cases: int | None = None
+    required_categories: list[str] = Field(default_factory=list)
+    unreviewed_case_ids: list[str] = Field(default_factory=list)
+    infeasible_categories: dict[str, str] = Field(default_factory=dict)
+    candidates: list[EvalCase] = Field(default_factory=list)
+    candidate_provenance: dict[str, list[str]] = Field(default_factory=dict)
+    prompt_files: list[str] = Field(default_factory=list)
 
 class GenItem(BaseModel):
     question: str
@@ -114,6 +131,7 @@ class JudgedCase(BaseModel):
         "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
     ] | None
     notes: str
+    citation_diagnostics: dict[str, object] | None = None
 
 class PromptPatch(BaseModel):
     addition: str

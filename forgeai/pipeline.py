@@ -497,9 +497,9 @@ def _run_factory(
         generated_cases, provenance, generated_report = evalgen.generate_until(
             docs,
             requirements,
-            min_kept=min_cases,
+            min_kept=max(20, min_cases),
         )
-        evalgen.save_evals(generated_cases, provenance, out_path)
+        evalgen.save_evals(generated_report.candidates or generated_cases, generated_report.candidate_provenance or provenance, out_path)
         evalqa.save_qa(generated_cases, generated_report, out_path)
         return generated_cases, provenance, generated_report
 
@@ -511,17 +511,44 @@ def _run_factory(
         stages,
     )
     eval_stage_failed = stages[-1]["status"] == "error"
+    suite_ready = (
+        not eval_stage_failed and qa_report.target_met is True
+        and len({case.id for case in eval_cases}) >= max(20, min_cases)
+        and len({" ".join(case.question.casefold().split()) for case in eval_cases}) >= max(20, min_cases)
+        and set(qa_report.required_categories).issubset(case.category for case in eval_cases)
+    )
     budget = current_budget()
     if budget is not None:
         budget.set_evaluation_suite(
             len(eval_cases),
-            complete=stages[-1]["status"] == "done",
+            complete=suite_ready,
         )
     _raise_if_budget_exhausted("after evaluation generation", out_path)
     if eval_stage_failed or not (out_path / "evals_raw.json").exists():
         evalgen.save_evals(eval_cases, provenance, out_path)
     if eval_stage_failed or not (out_path / "evals.json").exists():
         evalqa.save_qa(eval_cases, qa_report, out_path)
+
+    if not suite_ready:
+        _write_json(out_path / "agent.json", agent_v1.model_dump(mode="json"))
+        _write_json(out_path / "evaluation_scores.json", {
+            "status": "not_started",
+            "optimization_evaluation_complete": False,
+            "quality_evaluation_complete": False,
+            "evaluation_cases_total": len(eval_cases),
+            "evaluation_cases_completed": 0,
+        })
+        _run_stage(out_path, "write report", lambda: write_report(str(out_path)), None, stages)
+        return {
+            "out_dir": str(out_path),
+            "report_path": str(out_path / "report.md"),
+            "scorecard_path": str(out_path / "scorecard.json"),
+            "stage_events": stages,
+            "eval_cases_kept": len(eval_cases),
+            "eval_target_met": False,
+            "optimizer_iterations": 0,
+            "run_status": "incomplete",
+        }
 
     checkpoint_record: dict[str, object] | None = None
     if human_checkpoint:
@@ -758,6 +785,8 @@ def run_factory(
         ),
         "early_stopping_reason": budget.exhaustion_reason,
         "resource_usage": usage,
+        "suite_ready": (result.get("eval_target_met") if result is not None else usage["evaluation"]["suite_complete"]),
+        "evaluation_execution_status": evaluation_scores.get("status", "not_started"),
     }
     if checkpoint_record is not None:
         status_record["human_checkpoint"] = checkpoint_record

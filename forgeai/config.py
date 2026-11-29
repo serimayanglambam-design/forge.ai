@@ -35,3 +35,5 @@ MAX_LLM_CALLS = _optional_int("FORGE_MAX_LLM_CALLS")
 MAX_RUNTIME_MINUTES = _optional_float("FORGE_MAX_RUNTIME_MINUTES")
 MAX_TOKENS = _optional_int("FORGE_MAX_TOKENS")
 REQUEST_TIMEOUT_SECONDS = _optional_float("FORGE_REQUEST_TIMEOUT") or 120.0
+
+STRUCTURED_CITATIONS = os.getenv("FORGE_STRUCTURED_CITATIONS", "").strip().casefold() in {"1", "true", "yes"}

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Callable, Literal, TypeVar, cast
 
+from forgeai.evalqa import normalize_expected_fact
 from forgeai.loader import Chunk
 from forgeai.llm import call_json
 from forgeai.runner import Agent, AgentResponse
@@ -819,6 +820,10 @@ def _match_expected_fact(
     answer: str,
     question: str = "",
 ) -> FactMatch:
+    try:
+        expected_fact = normalize_expected_fact(expected_fact)
+    except ValueError:
+        return "mismatch"
     time_match = _match_time_range(expected_fact, answer, question)
     if time_match is not None:
         return time_match
@@ -876,7 +881,7 @@ def _match_expected_fact(
         )
         return "uncertain" if best_overlap >= 0.5 else "mismatch"
 
-    expected_entities = _entity_tokens(expected_fact)
+    expected_entities = {_canonical_token(token) for token in _entity_tokens(expected_fact)}
     expected_quantities = [
         _quantity_with_field_semantics(quantity, field_tokens)
         for quantity in expected_quantities
@@ -1031,9 +1036,10 @@ def judge_case(
         dict.fromkeys(chunk_item.doc_id for chunk_item in retrieved_chunks)
     )
     retrieval_ok = all(
-        source in retrieved_sources for source in case.expected_sources
+        source in {*retrieved_sources, *response.evidence_sources} for source in case.expected_sources
     )
     available_sources = {source.casefold() for source in retrieved_sources}
+    available_sources.update(source.casefold() for source in response.evidence_sources)
     citation_ok = case.category == "out_of_scope" or (
         all(source in response.sources for source in case.expected_sources)
         and all(
@@ -1045,7 +1051,11 @@ def judge_case(
             for citation in _citation_labels(response.answer)
         )
     )
+    if response.citation_diagnostics is not None:
+        citation_ok = citation_ok and not response.citation_diagnostics["issues"]
     refusal_ok = response.refused == case.should_refuse
+    grounding_context = [chunk_item.text for chunk_item in retrieved_chunks]
+    grounding_context.extend(response.verified_evidence)
     if response.refused:
         uncertain_claims: list[str] = []
     else:
@@ -1058,7 +1068,7 @@ def judge_case(
     else:
         answer_numbers = _number_values(response.answer)
         context_numbers = _number_values(
-            "\n".join(chunk_item.text for chunk_item in retrieved_chunks)
+            "\n".join(grounding_context)
         )
         numbers_grounded = answer_numbers.issubset(context_numbers)
 
@@ -1071,14 +1081,15 @@ def judge_case(
     llm_grounded: bool | None = None
     llm_error: str | None = None
     needs_llm_grounding = use_llm and not response.refused and (
-        numbers_grounded or uncertain_facts or uncertain_claims
+        (numbers_grounded or uncertain_facts or uncertain_claims)
+        and response.citation_diagnostics is None
     )
     if not numbers_grounded and not (
         use_llm and (uncertain_facts or uncertain_claims)
     ):
         llm_grounded = False
     elif needs_llm_grounding:
-        context = "\n\n".join(chunk_item.text for chunk_item in retrieved_chunks)
+        context = "\n\n".join(grounding_context)
         try:
             verdict = _with_timeout(
                 lambda: call_json(
@@ -1101,7 +1112,8 @@ def judge_case(
     grounded = (
         numbers_grounded
         and llm_grounded is not False
-        and (not uncertain_claims or llm_grounded is True)
+        and (not uncertain_claims or llm_grounded is True or response.citation_diagnostics is not None)
+        and not (response.citation_diagnostics and response.citation_diagnostics["issues"])
     )
     disagreement = (
         (llm_grounded is not None and llm_grounded != numbers_grounded)
@@ -1155,6 +1167,7 @@ def judge_case(
         disagreement=disagreement,
         failure_category=failure_category,
         notes=notes,
+        citation_diagnostics=response.citation_diagnostics,
     )
 
 

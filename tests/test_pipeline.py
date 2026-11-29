@@ -101,21 +101,19 @@ def _install_checkpoint_stages(
         return _definition()
 
     monkeypatch.setattr(generator, "generate_agent", fake_generate_agent)
-    test_case = _case()
+    cases = [
+        _case().model_copy(update={"id": f"case-{index}", "question": f"Record question {index}?"})
+        for index in range(20)
+    ]
     generated_report = EvalQAReport(
-        generated=2,
-        kept=1,
-        dropped=[
-            DroppedCase(
-                case_id="dropped-1",
-                reason="uncertain",
-                detail="Evidence could not be verified.",
-            )
-        ],
-        kept_by_category={"answerable": 1},
+        generated=21,
+        kept=20,
+        dropped=[DroppedCase(case_id="dropped-1", reason="uncertain",
+                             detail="Evidence could not be verified.")],
+        kept_by_category={"answerable": 20},
         dropped_by_reason={"uncertain": 1},
         rounds_used=1,
-        target_met=False,
+        target_met=True,
     )
     filtered_report = EvalQAReport(
         generated=1,
@@ -135,8 +133,8 @@ def _install_checkpoint_stages(
         if stage_calls is not None:
             stage_calls["evaluations"] = stage_calls.get("evaluations", 0) + 1
         return (
-            [test_case],
-            {test_case.id: ["representative details"]},
+            cases,
+            {case.id: ["representative details"] for case in cases},
             generated_report,
         )
 
@@ -267,6 +265,13 @@ def test_run_factory_writes_events_and_reports_when_a_stage_fails(
     assert (out_path / "report.md").is_file()
     assert (out_path / "scorecard.json").is_file()
     assert result["eval_cases_kept"] == 1
+    assert result["run_status"] == "incomplete"
+    status = json.loads((out_path / "run_status.json").read_text())
+    assert status["suite_ready"] is False
+    assert status["evaluation_execution_status"] == "not_started"
+    scorecard = json.loads((out_path / "scorecard.json").read_text())
+    assert scorecard["pass_rate"] is None
+    assert not (out_path / "iter_0_results.json").exists()
 
 
 def test_report_includes_failures_and_suspicion_for_perfect_scores(
@@ -598,7 +603,7 @@ def test_human_checkpoint_approval_continues_without_regeneration(
     assert "Uncertain topics:" in captured
     assert "Selected tools: None" in captured
     assert "Agent definition:" in captured
-    assert "Evaluation cases: 1; categories: answerable: 1" in captured
+    assert "Evaluation cases: 20; categories: answerable: 20" in captured
     assert "uncertain: 1 case(s) dropped" in captured
     assert "Configured resource budgets:" in captured
     assert event["decision"] == "approved"
