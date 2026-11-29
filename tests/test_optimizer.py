@@ -1,9 +1,11 @@
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 
 from forgeai import optimizer
+from forgeai.llm import BudgetExceeded, ResourceBudget, resource_budget_scope
 from forgeai.schemas import (
     AgentDefinition,
     EvalCase,
@@ -92,17 +94,39 @@ def _mock_builder(
         "_build_agent",
         build_agent,
     )
+    monkeypatch.setattr(
+        optimizer,
+        "answer_cases",
+        lambda agent, cases: [None for _ in cases],
+    )
     monkeypatch.setattr(optimizer, "call_json", fake_call_json)
+
+
+def _mock_judging(
+    monkeypatch: pytest.MonkeyPatch,
+    judge_results: Any,
+) -> None:
+    monkeypatch.setattr(
+        optimizer,
+        "judge_answers",
+        lambda agent, cases, answers, use_llm, **kwargs: judge_results(
+            agent,
+            cases,
+            use_llm,
+        ),
+    )
 
 
 def test_improving_patch_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _mock_builder(monkeypatch)
+    judge_modes: list[bool] = []
 
     def fake_judge_all(
         agent: AgentDefinition,
         cases: list[EvalCase],
         use_llm: bool,
     ) -> list[JudgedCase]:
+        judge_modes.append(use_llm)
         passed = agent.retrieval.top_k >= 4
         return [
             _result(
@@ -112,7 +136,7 @@ def test_improving_patch_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             )
         ]
 
-    monkeypatch.setattr(optimizer, "judge_all", fake_judge_all)
+    _mock_judging(monkeypatch, fake_judge_all)
 
     result, records = optimizer.optimize(
         _definition(),
@@ -128,6 +152,123 @@ def test_improving_patch_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert records[1].score_after > records[1].score_before
     assert records[0].total_cases == 1
     assert records[1].total_cases == 1
+    assert judge_modes == [False, True, False, True]
+    events = [
+        json.loads(line)
+        for line in (tmp_path / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [event["phase"] for event in events] == [
+        "baseline_scores",
+        "patch_started",
+        "patch_finished",
+        "final_scores",
+    ]
+    assert all(event["timestamp"] for event in events)
+    assert "deterministic score" in events[0]["message"]
+    assert "[opt] iteration 1: failures=" in events[1]["message"]
+    assert "optimization score" in events[2]["message"]
+
+
+def test_deterministic_baseline_and_candidate_are_comparable_and_reuse_final_quality(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_builder(monkeypatch)
+    answer_builds: list[int] = []
+    judge_modes: list[bool] = []
+
+    def fake_answers(agent: AgentDefinition, cases: list[EvalCase]) -> list[object]:
+        answer_builds.append(agent.retrieval.top_k)
+        return [object() for _ in cases]
+
+    def fake_judging(
+        agent: AgentDefinition,
+        cases: list[EvalCase],
+        use_llm: bool,
+    ) -> list[JudgedCase]:
+        judge_modes.append(use_llm)
+        passed = use_llm
+        return [
+            _result(
+                case.id,
+                passed,
+                None if passed else "retrieval_miss",
+            )
+            for case in cases
+        ]
+
+    monkeypatch.setattr(optimizer, "answer_cases", fake_answers)
+    _mock_judging(monkeypatch, fake_judging)
+
+    result, records = optimizer.optimize(
+        _definition(),
+        [_case("case-1")],
+        "docs",
+        str(tmp_path),
+        max_iters=3,
+        use_llm_judge=False,
+    )
+
+    assert result.retrieval.top_k == 2
+    assert len(records) == 2
+    assert records[0].score_after == 0.0
+    assert records[1].reverted is True
+    assert answer_builds == [2, 4]
+    assert judge_modes == [False, True, False]
+
+    scores = json.loads((tmp_path / "evaluation_scores.json").read_text())
+    assert scores["optimization_judge_mode"] == "deterministic"
+    assert scores["baseline_optimization_score"] == 0.0
+    assert scores["final_optimization_score"] == 0.0
+    assert scores["baseline_llm_grounded_quality_score"] == 1.0
+    assert scores["final_llm_grounded_quality_score"] == 1.0
+    assert json.loads((tmp_path / "final_results.json").read_text()) == json.loads(
+        (tmp_path / "baseline_quality_results.json").read_text()
+    )
+
+
+def test_llm_optimization_uses_llm_judging_for_baseline_and_candidates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_builder(monkeypatch)
+    judge_modes: list[bool] = []
+
+    def fake_judging(
+        agent: AgentDefinition,
+        cases: list[EvalCase],
+        use_llm: bool,
+    ) -> list[JudgedCase]:
+        judge_modes.append(use_llm)
+        passed = agent.retrieval.top_k >= 4
+        return [
+            _result(
+                case.id,
+                passed,
+                None if passed else "retrieval_miss",
+            )
+            for case in cases
+        ]
+
+    _mock_judging(monkeypatch, fake_judging)
+    result, records = optimizer.optimize(
+        _definition(),
+        [_case("case-1")],
+        "docs",
+        str(tmp_path),
+        max_iters=1,
+        use_llm_judge=True,
+    )
+
+    assert result.retrieval.top_k == 4
+    assert records[1].reverted is False
+    assert judge_modes == [False, True, False, True]
+    scores = json.loads((tmp_path / "evaluation_scores.json").read_text())
+    assert scores["optimization_judge_mode"] == "llm_grounded"
+    assert scores["baseline_optimization_score"] == 0.0
+    assert scores["final_optimization_score"] == 1.0
+    assert scores["baseline_llm_grounded_quality_score"] == 0.0
+    assert scores["final_llm_grounded_quality_score"] == 1.0
 
 
 def test_lower_score_is_reverted_and_newly_broken_ids_are_recorded(
@@ -150,11 +291,11 @@ def test_lower_score_is_reverted_and_newly_broken_ids_are_recorded(
             _result("hallucination", False, "hallucination"),
         ]
 
-    monkeypatch.setattr(optimizer, "judge_all", fake_judge_all)
+    _mock_judging(monkeypatch, fake_judge_all)
     definition = _definition()
     result, records = optimizer.optimize(
         definition,
-        [_case("case-1")],
+        [_case("case-1"), _case("case-2")],
         "docs",
         str(tmp_path),
         max_iters=1,
@@ -190,20 +331,58 @@ def test_loop_stops_after_max_iters(
         ]
         return results
 
-    monkeypatch.setattr(optimizer, "judge_all", fake_judge_all)
+    _mock_judging(monkeypatch, fake_judge_all)
 
     result, records = optimizer.optimize(
         _definition(),
-        [_case("case-1")],
+        [_case("case-1"), _case("case-2"), _case("case-3")],
         "docs",
         str(tmp_path),
         max_iters=2,
         use_llm_judge=False,
     )
 
-    assert calls == 3
+    assert calls == 5
     assert len(records) == 3
     assert result.retrieval.top_k == 6
+
+
+def test_optimizer_never_exceeds_three_iterations(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_builder(monkeypatch)
+
+    def fake_judging(
+        agent: AgentDefinition,
+        cases: list[EvalCase],
+        use_llm: bool,
+    ) -> list[JudgedCase]:
+        passed_count = min((agent.retrieval.top_k - 2) // 2, 3)
+        return [
+            _result(
+                case.id,
+                index < passed_count,
+                None if index < passed_count else "retrieval_miss",
+            )
+            for index, case in enumerate(cases)
+        ]
+
+    _mock_judging(monkeypatch, fake_judging)
+    cases = [_case(f"case-{index}") for index in range(20)]
+
+    result, records = optimizer.optimize(
+        _definition(),
+        cases,
+        "docs",
+        str(tmp_path),
+        max_iters=8,
+        use_llm_judge=False,
+    )
+
+    assert len(records) == 4
+    assert [record.iteration for record in records] == [0, 1, 2, 3]
+    assert result.retrieval.top_k == 8
 
 
 def test_same_reverted_patch_is_not_applied_twice(
@@ -232,11 +411,11 @@ def test_same_reverted_patch_is_not_applied_twice(
         ]
 
     monkeypatch.setattr(optimizer, "_build_agent", fake_builder)
-    monkeypatch.setattr(optimizer, "judge_all", fake_judge_all)
+    _mock_judging(monkeypatch, fake_judge_all)
 
     result, records = optimizer.optimize(
         _definition(),
-        [_case("case-1")],
+        [_case("case-1"), _case("case-2")],
         "docs",
         str(tmp_path),
         max_iters=3,
@@ -280,7 +459,7 @@ def test_prompt_defect_patch_uses_prompt_and_is_appended(
         ]
 
     monkeypatch.setattr(optimizer, "call_json", fake_call_json)
-    monkeypatch.setattr(optimizer, "judge_all", fake_judge_all)
+    _mock_judging(monkeypatch, fake_judge_all)
 
     result, records = optimizer.optimize(
         _definition(),
@@ -296,3 +475,75 @@ def test_prompt_defect_patch_uses_prompt_and_is_appended(
     assert set(prompt_calls[0][1]) == {"system_prompt", "failures"}
     assert "Keep responses grounded" in result.system_prompt
     assert records[1].reverted is False
+
+
+def test_budget_stop_preserves_best_fully_evaluated_definition(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mock_builder(monkeypatch)
+    budget = ResourceBudget(max_llm_calls=3)
+
+    def consume_request(prompt: str) -> None:
+        reservation = budget.begin_request(prompt)
+        budget.finish_request(
+            reservation,
+            success=True,
+            response={
+                "message": {"content": "ok"},
+                "prompt_eval_count": 1,
+                "eval_count": 1,
+            },
+        )
+
+    def fake_answers(
+        agent: AgentDefinition,
+        cases: list[EvalCase],
+    ) -> list[object]:
+        try:
+            consume_request(f"answer with top_k={agent.retrieval.top_k}")
+        except BudgetExceeded:
+            return [None for _ in cases]
+        return [object() for _ in cases]
+
+    def fake_judging(
+        agent: AgentDefinition,
+        cases: list[EvalCase],
+        use_llm: bool,
+    ) -> list[JudgedCase]:
+        if use_llm:
+            consume_request("baseline quality judgment")
+        passing_count = max(0, (agent.retrieval.top_k - 2) // 2)
+        return [
+            _result(
+                case.id,
+                index < passing_count,
+                None if index < passing_count else "retrieval_miss",
+            )
+            for index, case in enumerate(cases)
+        ]
+
+    monkeypatch.setattr(optimizer, "answer_cases", fake_answers)
+    _mock_judging(monkeypatch, fake_judging)
+    cases = [_case(f"case-{index}") for index in range(20)]
+
+    with resource_budget_scope(budget):
+        result, records = optimizer.optimize(
+            _definition(),
+            cases,
+            "docs",
+            str(tmp_path),
+            max_iters=3,
+            use_llm_judge=False,
+        )
+
+    assert result.retrieval.top_k == 4
+    assert len(records) == 2
+    assert records[1].reverted is False
+    assert budget.snapshot()["total_requests"] == 3
+    assert budget.snapshot()["budget_exhausted"] is True
+    scores = json.loads((tmp_path / "evaluation_scores.json").read_text())
+    assert scores["optimization_evaluation_complete"] is True
+    assert scores["quality_evaluation_complete"] is False
+    assert scores["final_optimization_score"] == 0.05
+    assert scores["final_llm_grounded_quality_score"] is None

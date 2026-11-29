@@ -6,7 +6,7 @@ from typing import Any
 
 import typer
 
-from forgeai import pipeline
+from forgeai import config, judge_selftest, pipeline
 from forgeai.runner import load_agent
 
 app = typer.Typer(help="Build and use document-grounded assistants.")
@@ -22,6 +22,11 @@ def run(
         "--interactive/--non-interactive",
         help="Ask clarifying questions in the terminal.",
     ),
+    human_checkpoint: bool = typer.Option(
+        False,
+        "--human-checkpoint",
+        help="Review generated requirements, agent, and evaluations before judging.",
+    ),
     min_cases: int = typer.Option(
         20,
         "--min-cases",
@@ -34,6 +39,35 @@ def run(
         min=0,
         help="Maximum optimizer iterations.",
     ),
+    judge_llm: bool = typer.Option(
+        True,
+        "--judge-llm/--no-judge-llm",
+        help="Use LLM grounding checks during optimizer iterations.",
+    ),
+    max_llm_calls: int | None = typer.Option(
+        None,
+        "--max-llm-calls",
+        min=1,
+        help="Maximum Ollama requests for this factory run.",
+    ),
+    max_runtime_minutes: float | None = typer.Option(
+        None,
+        "--max-runtime-minutes",
+        min=0.01,
+        help="Maximum elapsed factory runtime in minutes.",
+    ),
+    max_tokens: int | None = typer.Option(
+        None,
+        "--max-tokens",
+        min=1,
+        help="Maximum measured/estimated total tokens for this run.",
+    ),
+    request_timeout: float = typer.Option(
+        config.REQUEST_TIMEOUT_SECONDS,
+        "--request-timeout",
+        min=0.1,
+        help="Transport timeout for each Ollama request in seconds.",
+    ),
 ) -> None:
     """Run all factory stages and write artifacts under the requested run directory."""
     result = pipeline.run_factory(
@@ -43,7 +77,26 @@ def run(
         interactive=interactive,
         min_cases=min_cases,
         max_iters=max_iters,
+        judge_llm=judge_llm,
+        max_llm_calls=max_llm_calls,
+        max_runtime_minutes=max_runtime_minutes,
+        max_tokens=max_tokens,
+        request_timeout=request_timeout,
+        human_checkpoint=human_checkpoint,
     )
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+@app.command("judge-selftest")
+def judge_selftest_command(
+    use_llm: bool = typer.Option(
+        False,
+        "--llm/--deterministic",
+        help="Use LLM-grounded checks instead of deterministic judging.",
+    ),
+) -> None:
+    """Run the synthetic reliability suite against the production judge."""
+    result = judge_selftest.run_selftest(use_llm=use_llm)
     typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 

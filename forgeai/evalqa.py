@@ -4,16 +4,21 @@ import json
 import re
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Literal
 
+from pydantic import BaseModel, Field
 from rank_bm25 import BM25Okapi
 
+from forgeai.llm import call_json
 from forgeai.loader import Chunk
-from forgeai.schemas import DroppedCase, EvalCase, EvalQAReport
+from forgeai.schemas import DroppedCase, EvalCase, EvalQAReport, Requirements
 
-OOS_BM25_MAX = 12.0
 _FUZZY_RATIO_MIN = 0.9
 _DUPLICATE_JACCARD_MIN = 0.7
 _QUESTION_LEAKS = ("passage", "document says", "according to the text")
+_OOS_VALIDATION_BATCH_SIZE = 12
+_OOS_VALIDATION_MAX_ITEMS = 36
+_OOS_RETRIEVAL_TOP_K = 3
 _STOPWORDS = frozenset(
     {
         "a",
@@ -189,41 +194,243 @@ def _bm25_tokens(text: str) -> list[str]:
     return _tokens(text)
 
 
-def _oos_retrieval_score(
-    question: str,
-    tokenized_chunks: list[list[str]],
-    bm25: BM25Okapi | None,
-) -> tuple[float, float, bool]:
-    query_tokens = _bm25_tokens(question)
-    non_stopword_tokens = [
-        token for token in query_tokens if token not in _STOPWORDS
+class OOSValidationFinding(BaseModel):
+    case_id: str
+    classification: Literal[
+        "genuinely_out_of_scope",
+        "in_scope_supported",
+        "in_scope_unsupported",
+        "uncertain",
     ]
-    if not tokenized_chunks or bm25 is None:
-        top_score = 0.0
-    else:
-        scores = bm25.get_scores(query_tokens)
-        top_score = float(max(scores)) if len(scores) else 0.0
+    reason: str = Field(min_length=1)
+    scope_evidence: str = ""
+    document_evidence: list[str] = Field(default_factory=list)
 
-    if not non_stopword_tokens or not tokenized_chunks:
-        return top_score, 0.0, not non_stopword_tokens
 
-    corpus_tokens = {token for chunk_tokens in tokenized_chunks for token in chunk_tokens}
-    every_token_in_corpus = all(
-        token in corpus_tokens for token in non_stopword_tokens
+class OOSValidationResult(BaseModel):
+    items: list[OOSValidationFinding]
+
+
+def _retrieved_passages(
+    question: str,
+    all_chunks: list[Chunk],
+    bm25: BM25Okapi | None,
+) -> list[dict[str, str | float]]:
+    if not all_chunks or bm25 is None:
+        return []
+    query_tokens = [
+        token
+        for token in _bm25_tokens(question)
+        if token not in _STOPWORDS
+    ]
+    scores = bm25.get_scores(query_tokens)
+    query_token_set = set(query_tokens)
+    ranked_indices = sorted(
+        range(len(scores)),
+        key=lambda index: (-float(scores[index]), index),
     )
+    relevant_indices = [
+        index
+        for index in ranked_indices
+        if query_token_set.intersection(_bm25_tokens(all_chunks[index].text))
+    ]
+    return [
+        {
+            "doc_id": all_chunks[index].doc_id,
+            "score": float(scores[index]),
+            "text": all_chunks[index].text,
+        }
+        for index in relevant_indices[:_OOS_RETRIEVAL_TOP_K]
+    ]
 
-    overlap_ratio = max(
-        sum(token in set(chunk_tokens) for token in non_stopword_tokens)
-        / len(non_stopword_tokens)
-        for chunk_tokens in tokenized_chunks
-    )
-    return top_score, overlap_ratio, every_token_in_corpus
+
+def _scope_evidence_is_valid(
+    finding: OOSValidationFinding,
+    requirements: Requirements,
+) -> bool:
+    evidence = _normalize(finding.scope_evidence)
+    if not evidence or not any(
+        token not in _STOPWORDS for token in _tokens(evidence)
+    ):
+        return False
+    scope_material = [
+        requirements.scope,
+        *requirements.must_answer_topics,
+        *requirements.unsupported_topics,
+        *requirements.must_refuse_topics,
+    ]
+    return any(evidence in _normalize(item) for item in scope_material)
+
+
+def _verified_finding(
+    finding: OOSValidationFinding,
+    requirements: Requirements,
+    retrieved_passages: list[dict[str, str | float]],
+) -> OOSValidationFinding:
+    if finding.classification == "uncertain":
+        return finding
+    if not _scope_evidence_is_valid(finding, requirements):
+        return finding.model_copy(
+            update={
+                "classification": "uncertain",
+                "reason": (
+                    "Scope evidence was not verifiable in the requirements. "
+                    + finding.reason
+                ),
+            }
+        )
+
+    passage_texts = [
+        str(passage["text"]) for passage in retrieved_passages
+    ]
+    verified_document_evidence = [
+        evidence
+        for evidence in finding.document_evidence
+        if any(_fact_matches(evidence, passage) for passage in passage_texts)
+    ]
+    if finding.classification == "in_scope_supported":
+        if not verified_document_evidence:
+            return finding.model_copy(
+                update={
+                    "classification": "uncertain",
+                    "reason": (
+                        "No cited document evidence could be verified in the "
+                        "retrieved passages. " + finding.reason
+                    ),
+                }
+            )
+    elif finding.document_evidence and not verified_document_evidence:
+        return finding.model_copy(
+            update={
+                "classification": "uncertain",
+                "reason": (
+                    "Document evidence was not verifiable in the retrieved "
+                    "passages. " + finding.reason
+                ),
+            }
+        )
+    elif (
+        finding.classification == "genuinely_out_of_scope"
+        and verified_document_evidence
+    ):
+        return finding.model_copy(
+            update={
+                "classification": "uncertain",
+                "reason": (
+                    "The question was classified out of scope despite "
+                    "answer-like document evidence. " + finding.reason
+                ),
+            }
+        )
+    return finding
+
+
+def _validate_oos_cases(
+    cases: list[EvalCase],
+    requirements: Requirements | None,
+    all_chunks: list[Chunk],
+    bm25: BM25Okapi | None,
+    validation_cache: dict[str, OOSValidationFinding],
+) -> None:
+    pending = [case for case in cases if case.id not in validation_cache]
+    if not pending:
+        return
+    if requirements is None:
+        for case in pending:
+            validation_cache[case.id] = OOSValidationFinding(
+                case_id=case.id,
+                classification="uncertain",
+                reason="Requirements were unavailable for scope validation.",
+            )
+        return
+
+    for case in pending[_OOS_VALIDATION_MAX_ITEMS:]:
+        validation_cache[case.id] = OOSValidationFinding(
+            case_id=case.id,
+            classification="uncertain",
+            reason="The bounded OOS validation limit was exceeded.",
+        )
+
+    bounded_count = min(len(pending), _OOS_VALIDATION_MAX_ITEMS)
+    for start in range(
+        0,
+        bounded_count,
+        _OOS_VALIDATION_BATCH_SIZE,
+    ):
+        batch = pending[start : start + _OOS_VALIDATION_BATCH_SIZE]
+        passages_by_case = {
+            case.id: _retrieved_passages(case.question, all_chunks, bm25)
+            for case in batch
+        }
+        candidates = [
+            {
+                "case_id": case.id,
+                "question": case.question,
+                "retrieved_passages": passages_by_case[case.id],
+            }
+            for case in batch
+        ]
+        try:
+            result = call_json(
+                "evalgen_out_of_scope.md",
+                {
+                    "operation": "validate",
+                    "scope": requirements.scope,
+                    "audience": requirements.audience,
+                    "must_answer_topics": json.dumps(
+                        requirements.must_answer_topics,
+                        ensure_ascii=False,
+                    ),
+                    "unsupported_topics": json.dumps(
+                        requirements.unsupported_topics,
+                        ensure_ascii=False,
+                    ),
+                    "must_refuse_topics": json.dumps(
+                        requirements.must_refuse_topics,
+                        ensure_ascii=False,
+                    ),
+                    "doc_overview": "(not used during validation)",
+                    "n": len(batch),
+                    "candidates": json.dumps(candidates, ensure_ascii=False),
+                },
+                OOSValidationResult,
+            )
+        except Exception as error:
+            failure_reason = " ".join(str(error).split()) or type(error).__name__
+            for case in batch:
+                validation_cache[case.id] = OOSValidationFinding(
+                    case_id=case.id,
+                    classification="uncertain",
+                    reason=f"OOS validation call failed: {failure_reason}",
+                )
+            continue
+
+        returned: dict[str, list[OOSValidationFinding]] = {}
+        for finding in result.items:
+            returned.setdefault(finding.case_id, []).append(finding)
+        for case in batch:
+            findings = returned.get(case.id, [])
+            if len(findings) != 1:
+                validation_cache[case.id] = OOSValidationFinding(
+                    case_id=case.id,
+                    classification="uncertain",
+                    reason="The validator omitted or duplicated this case.",
+                )
+                continue
+            validation_cache[case.id] = _verified_finding(
+                findings[0],
+                requirements,
+                passages_by_case[case.id],
+            )
 
 
 def qa_filter(
     cases: list[EvalCase],
     provenance: dict[str, list[str]],
     all_chunks: list[Chunk],
+    requirements: Requirements | None = None,
+    require_oos_validation: bool = False,
+    validation_cache: dict[str, OOSValidationFinding] | None = None,
 ) -> tuple[list[EvalCase], EvalQAReport]:
     """Keep only deterministic, grounded, and well-formed evaluation cases."""
     tokenized_chunks = [_bm25_tokens(chunk_item.text) for chunk_item in all_chunks]
@@ -232,6 +439,21 @@ def qa_filter(
         if tokenized_chunks and any(tokenized_chunks)
         else None
     )
+    if validation_cache is None:
+        validation_cache = {}
+    oos_cases = [
+        case
+        for case in cases
+        if case.category == "out_of_scope" and case.should_refuse
+    ]
+    if requirements is not None or require_oos_validation:
+        _validate_oos_cases(
+            oos_cases,
+            requirements,
+            all_chunks,
+            bm25,
+            validation_cache,
+        )
 
     kept: list[EvalCase] = []
     dropped: list[DroppedCase] = []
@@ -250,6 +472,13 @@ def qa_filter(
 
     for case in cases:
         source_texts = provenance.get(case.id, [])
+        if case.should_refuse != (case.category == "out_of_scope"):
+            drop(
+                case,
+                "category_refusal_mismatch",
+                "The case category and should_refuse flag disagree.",
+            )
+            continue
         if case.category != "out_of_scope":
             if not case.expected_key_facts:
                 drop(case, "no_key_facts", "Non-OOS case has no expected key facts.")
@@ -293,23 +522,30 @@ def qa_filter(
                     )
                     continue
         else:
-            top_score, overlap_ratio, every_token_in_corpus = _oos_retrieval_score(
-                case.question, tokenized_chunks, bm25
-            )
-            bm25_answerable = (
-                len(all_chunks) >= 20 and top_score > OOS_BM25_MAX
-            )
-            token_overlap_answerable = (
-                overlap_ratio >= 0.85 and every_token_in_corpus
-            )
-            if bm25_answerable or token_overlap_answerable:
+            if require_oos_validation and case.id not in validation_cache:
                 drop(
                     case,
-                    "oos_answerable_from_docs",
-                    f"Top BM25 score: {top_score:.4f}; "
-                    f"single-chunk question-token overlap: {overlap_ratio:.1%}.",
+                    "oos_validation_uncertain",
+                    "No OOS validation result was available.",
                 )
                 continue
+            finding = validation_cache.get(case.id)
+            if finding is not None:
+                if finding.classification != "genuinely_out_of_scope":
+                    reason = {
+                        "in_scope_supported": "oos_answerable_from_docs",
+                        "in_scope_unsupported": "oos_in_scope_unsupported",
+                        "uncertain": "oos_validation_uncertain",
+                    }.get(finding.classification, "oos_validation_uncertain")
+                    drop(
+                        case,
+                        reason,
+                        f"{finding.reason} Scope evidence: "
+                        f"{finding.scope_evidence or '(none)'!r}; "
+                        f"document evidence: "
+                        f"{finding.document_evidence!r}",
+                    )
+                    continue
 
         if len(case.question.strip()) < 8:
             drop(

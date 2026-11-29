@@ -1,12 +1,68 @@
+import json
 from typing import Literal
 
+import pytest
+
+from forgeai import evalqa
 from forgeai.evalqa import qa_filter
 from forgeai.loader import Chunk
-from forgeai.schemas import EvalCase
+from forgeai.schemas import EvalCase, Requirements
 
 
 def _chunk(text: str) -> Chunk:
     return Chunk(chunk_id="policy.txt::0", doc_id="policy.txt", text=text)
+
+
+def _requirements() -> Requirements:
+    return Requirements(
+        scope=(
+            "The assistant answers questions about annual leave and employee "
+            "requests."
+        ),
+        audience="staff",
+        tone="clear",
+        must_answer_topics=["Annual leave", "Employee requests"],
+        must_refuse_topics=["Medical diagnosis"],
+    )
+
+
+def _install_oos_validator(
+    monkeypatch: pytest.MonkeyPatch,
+    classification: Literal[
+        "genuinely_out_of_scope",
+        "in_scope_supported",
+        "in_scope_unsupported",
+        "uncertain",
+    ],
+    scope_evidence: str,
+    document_evidence: list[str] | None = None,
+    capture_candidates: list[dict[str, object]] | None = None,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        assert prompt_file == "evalgen_out_of_scope.md"
+        assert variables["operation"] == "validate"
+        assert schema is evalqa.OOSValidationResult
+        candidates = json.loads(str(variables["candidates"]))
+        if capture_candidates is not None:
+            capture_candidates.extend(candidates)
+        return evalqa.OOSValidationResult(
+            items=[
+                evalqa.OOSValidationFinding(
+                    case_id=str(candidate["case_id"]),
+                    classification=classification,
+                    reason="Mocked classification for regression coverage.",
+                    scope_evidence=scope_evidence,
+                    document_evidence=document_evidence or [],
+                )
+                for candidate in candidates
+            ]
+        )
+
+    monkeypatch.setattr(evalqa, "call_json", fake_call_json)
 
 
 def _case(
@@ -119,7 +175,9 @@ def test_shared_sick_leave_facts_mark_different_questions_as_duplicates() -> Non
     assert report.dropped[0].reason == "duplicate"
 
 
-def test_oos_question_matching_a_chunk_strongly_is_dropped() -> None:
+def test_oos_question_supported_by_documents_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     source = (
         "The annual leave allowance amount is 20 paid days each year. "
         "Annual leave requests must be submitted through the staff portal."
@@ -130,30 +188,226 @@ def test_oos_question_matching_a_chunk_strongly_is_dropped() -> None:
         [],
         category="out_of_scope",
     )
+    _install_oos_validator(
+        monkeypatch,
+        "in_scope_supported",
+        "annual leave",
+        ["The annual leave allowance amount is 20 paid days each year."],
+    )
 
-    kept, report = qa_filter([case], {"oos": []}, [_chunk(source)])
+    kept, report = qa_filter(
+        [case],
+        {"oos": []},
+        [_chunk(source)],
+        requirements=_requirements(),
+    )
 
     assert kept == []
     assert report.dropped[0].reason == "oos_answerable_from_docs"
-    assert "Top BM25 score:" in report.dropped[0].detail
+    assert "Mocked classification" in report.dropped[0].detail
 
 
-def test_oos_near_miss_with_missing_corpus_term_is_kept() -> None:
+def test_in_scope_unsupported_question_is_not_treated_as_out_of_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     source = (
         "Annual leave paid days sick benefit allowance employee request portal. "
         "These benefits are described."
     )
     case = _case(
         "near_miss",
-        "What annual leave paid days sick benefit allowance employee teleportation?",
+        "What is the exact review duration for an annual leave request?",
         [],
         category="out_of_scope",
     )
+    _install_oos_validator(
+        monkeypatch,
+        "in_scope_unsupported",
+        "annual leave",
+    )
 
-    kept, report = qa_filter([case], {"near_miss": []}, [_chunk(source)])
+    kept, report = qa_filter(
+        [case],
+        {"near_miss": []},
+        [_chunk(source)],
+        requirements=_requirements(),
+    )
+
+    assert kept == []
+    assert report.dropped[0].reason == "oos_in_scope_unsupported"
+    assert report.dropped_by_reason == {"oos_in_scope_unsupported": 1}
+
+
+def test_genuinely_unrelated_question_is_kept_as_refusal_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    case = _case(
+        "unrelated",
+        "How do I renew an expired passport?",
+        [],
+        category="out_of_scope",
+    )
+    _install_oos_validator(
+        monkeypatch,
+        "genuinely_out_of_scope",
+        _requirements().scope,
+    )
+
+    kept, report = qa_filter(
+        [case],
+        {"unrelated": []},
+        [_chunk("Annual leave requests use the employee portal.")],
+        requirements=_requirements(),
+    )
 
     assert kept == [case]
     assert report.dropped == []
+
+
+def test_multidocument_retrieval_evidence_can_reject_a_mislabelled_oos_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    leave = Chunk(
+        chunk_id="leave.txt::0",
+        doc_id="leave.txt",
+        text="Annual leave requests require approval from the team lead.",
+    )
+    travel = Chunk(
+        chunk_id="travel.txt::0",
+        doc_id="travel.txt",
+        text="Travel expense claims require receipts and manager approval.",
+    )
+    question = (
+        "How do annual leave approval and travel claim approval differ?"
+    )
+    case = _case(
+        "multi_evidence",
+        question,
+        [],
+        category="out_of_scope",
+    )
+    retrieved_candidates: list[dict[str, object]] = []
+    _install_oos_validator(
+        monkeypatch,
+        "in_scope_supported",
+        "Annual leave",
+        [
+            "Annual leave requests require approval from the team lead.",
+            "Travel expense claims require receipts and manager approval.",
+        ],
+        capture_candidates=retrieved_candidates,
+    )
+
+    kept, report = qa_filter(
+        [case],
+        {"multi_evidence": []},
+        [leave, travel],
+        requirements=_requirements().model_copy(
+            update={
+                "scope": (
+                    "The assistant answers questions about annual leave and "
+                    "travel expense claims."
+                ),
+                "must_answer_topics": ["Annual leave", "Travel expenses"],
+            }
+        ),
+    )
+
+    assert kept == []
+    assert report.dropped[0].reason == "oos_answerable_from_docs"
+    assert len(retrieved_candidates) == 1
+    retrieved_passages = retrieved_candidates[0].get("retrieved_passages")
+    assert isinstance(retrieved_passages, list)
+    retrieved_doc_ids = {
+        str(passage["doc_id"]) for passage in retrieved_passages
+    }
+    assert retrieved_doc_ids == {"leave.txt", "travel.txt"}
+
+
+def test_uncertain_oos_validation_is_dropped_with_explicit_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    case = _case(
+        "uncertain",
+        "What happens after an unusual employee request?",
+        [],
+        category="out_of_scope",
+    )
+    _install_oos_validator(
+        monkeypatch,
+        "genuinely_out_of_scope",
+        "unsupported scope text",
+    )
+
+    kept, report = qa_filter(
+        [case],
+        {"uncertain": []},
+        [_chunk("Employee requests are reviewed by a manager.")],
+        requirements=_requirements(),
+    )
+
+    assert kept == []
+    assert report.dropped[0].reason == "oos_validation_uncertain"
+    assert "Scope evidence was not verifiable" in report.dropped[0].detail
+
+
+def test_oos_validation_batches_and_reuses_cached_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call_sizes: list[int] = []
+    requirements = _requirements()
+
+    def batch_validator(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        assert prompt_file == "evalgen_out_of_scope.md"
+        assert schema is evalqa.OOSValidationResult
+        candidates = json.loads(str(variables["candidates"]))
+        call_sizes.append(len(candidates))
+        return evalqa.OOSValidationResult(
+            items=[
+                evalqa.OOSValidationFinding(
+                    case_id=str(candidate["case_id"]),
+                    classification="genuinely_out_of_scope",
+                    reason="The subject is outside the stated scope.",
+                    scope_evidence=requirements.scope,
+                )
+                for candidate in candidates
+            ]
+        )
+
+    monkeypatch.setattr(evalqa, "call_json", batch_validator)
+    cases = [
+        _case(
+            f"oos_{index}",
+            f"How do I renew passport number {index}?",
+            [],
+            category="out_of_scope",
+        )
+        for index in range(13)
+    ]
+    cache: dict[str, evalqa.OOSValidationFinding] = {}
+    chunks = [_chunk("Annual leave requests use the employee portal.")]
+
+    qa_filter(
+        cases,
+        {},
+        chunks,
+        requirements=requirements,
+        validation_cache=cache,
+    )
+    qa_filter(
+        cases,
+        {},
+        chunks,
+        requirements=requirements,
+        validation_cache=cache,
+    )
+
+    assert call_sizes == [12, 1]
+    assert set(cache) == {case.id for case in cases}
 
 
 def test_filter_output_is_deterministic() -> None:

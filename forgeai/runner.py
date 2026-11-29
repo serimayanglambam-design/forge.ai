@@ -44,6 +44,40 @@ def _extract_cited_sources(answer: str, retrieved_doc_ids: list[str]) -> list[st
     return sources
 
 
+def _filter_unverified_citations(answer: str, available_doc_ids: list[str]) -> str:
+    available_names = {
+        doc_id.casefold(): doc_id for doc_id in available_doc_ids
+    }
+
+    def replace_citation(match: re.Match[str]) -> str:
+        content = match.group(1).strip()
+        parts = re.split(r"[,;]", content)
+        valid_parts: list[str] = []
+        explicit_citation = False
+        filename_citation = False
+        for part in parts:
+            citation = re.sub(
+                r"^\s*(?:doc_id|source)\s*:\s*",
+                "",
+                part,
+                flags=re.IGNORECASE,
+            ).strip()
+            if citation != part.strip():
+                explicit_citation = True
+            if Path(citation).suffix:
+                filename_citation = True
+            source = available_names.get(citation.casefold())
+            if source is not None and source not in valid_parts:
+                valid_parts.append(source)
+        if valid_parts:
+            return "[" + ", ".join(valid_parts) + "]"
+        if explicit_citation or filename_citation:
+            return ""
+        return match.group(0)
+
+    return re.sub(r"\[([^\[\]]+)\]", replace_citation, answer)
+
+
 class AgentResponse(BaseModel):
     answer: str
     sources: list[str]
@@ -69,16 +103,45 @@ class Agent:
 
     def _system_prompt(self) -> str:
         contract = self.definition.output_contract
+        attached_tool_names = {tool.name for tool in self.tools}
         instructions = [
             "Follow the output contract exactly.",
         ]
+        if "calculator" in attached_tool_names:
+            instructions.append(
+                "Use the attached calculator for exact arithmetic on explicit "
+                "numeric values instead of estimating."
+            )
+        if "csv_lookup" in attached_tool_names:
+            instructions.append(
+                "Use csv_lookup for exact CSV values, comparisons, sorting, "
+                "counts, and whole-dataset aggregations; do not estimate from "
+                "retrieved chunks or preview rows."
+            )
+        if attached_tool_names.intersection({"calculator", "csv_lookup"}):
+            instructions.append(
+                "Treat tool results as evidence only when they appear in an "
+                "actual tool response. Never invent tool results, values, "
+                "matching-row counts, or source filenames. Prefer the "
+                "exact_result field for CSV aggregates when present; when "
+                "result_is_exact is false, identify the decimal_approximation "
+                "as approximate. If a tool reports "
+                "an error or missing data, state that limitation."
+            )
+            if "csv_lookup" in attached_tool_names:
+                instructions.append(
+                    "Cite only filenames from retrieved passages or successful "
+                    "tool results. For tool-derived CSV facts, cite the exact "
+                    "source_file value from the successful result in brackets."
+                )
         if contract.require_citations:
             instructions.append(
                 "Cite sources exactly like [filename.ext], for example "
                 "[policy.pdf]. Do not write 'doc_id:' inside the brackets."
             )
         instructions.append(
-            "If the supplied documents do not contain the answer, reply with "
+            "If neither the supplied documents nor successful tool results "
+            "support the answer, reply with "
             f"exactly: {contract.refusal_phrase}"
         )
         instructions.append(
@@ -146,6 +209,7 @@ class Agent:
     ) -> AgentResponse:
         results: list[tuple[Chunk, float]] = []
         recorded_tool_calls: list[dict[str, Any]] = []
+        tool_source_ids: list[str] = []
         try:
             results = self.retriever.search(question)
             retrieved_chunk_ids = [chunk_item.chunk_id for chunk_item, _ in results]
@@ -201,6 +265,18 @@ class Agent:
                     name = name_value if isinstance(name_value, str) else str(name_value)
                     arguments = self._member(function, "arguments", {})
                     result = self._run_tool(name, arguments)
+                    if (
+                        name == "csv_lookup"
+                        and isinstance(result, dict)
+                        and "error" not in result
+                    ):
+                        source_file = result.get("source_file")
+                        if (
+                            isinstance(source_file, str)
+                            and source_file.strip()
+                            and source_file not in tool_source_ids
+                        ):
+                            tool_source_ids.append(source_file)
                     recorded_tool_calls.append(
                         {
                             "name": name,
@@ -217,7 +293,12 @@ class Agent:
                     )
                     tool_count += 1
 
-            ordered_sources = _extract_cited_sources(answer, retrieved_doc_ids)
+            available_doc_ids = [*retrieved_doc_ids, *tool_source_ids]
+            answer = _filter_unverified_citations(answer, available_doc_ids)
+            ordered_sources = _extract_cited_sources(
+                answer,
+                available_doc_ids,
+            )
 
             refusal_phrase = self.definition.output_contract.refusal_phrase
             return AgentResponse(

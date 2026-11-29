@@ -1,8 +1,13 @@
+import json
+import time
+from types import SimpleNamespace
 from typing import Literal
 
 import pytest
 
-from forgeai import judge
+from typer.testing import CliRunner
+
+from forgeai import cli, judge, judge_selftest
 from forgeai.loader import Chunk
 from forgeai.runner import AgentResponse
 from forgeai.schemas import EvalCase, GroundedVerdict, JudgedCase
@@ -155,3 +160,418 @@ def test_llm_conflict_sets_disagreement(monkeypatch: pytest.MonkeyPatch) -> None
     assert result.llm_grounded is False
     assert result.grounded is False
     assert result.disagreement is True
+
+
+@pytest.mark.parametrize(
+    ("answer", "response_sources"),
+    [
+        (
+            "Employees receive 20 days [policy.txt] "
+            "[invented_report.csv].",
+            ["policy.txt"],
+        ),
+        (
+            "Employees receive 20 days [policy.txt].",
+            ["policy.txt", "invented_report.csv"],
+        ),
+    ],
+)
+def test_fabricated_citation_fails_even_with_a_valid_citation(
+    answer: str,
+    response_sources: list[str],
+) -> None:
+    result = judge.judge_case(
+        _case(expected_sources=["policy.txt"], expected_key_facts=["20 days"]),
+        _response(answer, sources=response_sources),
+        [_chunk("policy.txt", "Employees receive 20 days.")],
+        use_llm=False,
+    )
+
+    assert result.citation_ok is False
+    assert result.passed is False
+
+
+def test_unsupported_additional_claim_is_not_deterministically_grounded() -> None:
+    result = judge.judge_case(
+        _case(
+            expected_sources=["coating_test.txt"],
+            expected_key_facts=["rating_minutes: 120"],
+        ),
+        _response(
+            "The coating rating is 120 minutes, and the coating is "
+            "completely harmless for every food-contact use "
+            "[coating_test.txt].",
+            sources=["coating_test.txt"],
+        ),
+        [
+            _chunk(
+                "coating_test.txt",
+                "The coating rating is 120 minutes.",
+            )
+        ],
+        use_llm=False,
+    )
+
+    assert result.facts_found == ["rating_minutes: 120"]
+    assert result.numbers_grounded is True
+    assert result.llm_grounded is None
+    assert result.grounded is False
+    assert result.passed is False
+    assert "Deterministic grounding was uncertain" in result.notes
+
+
+def test_unsupported_additional_claim_uses_llm_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def unsupported_call(
+        prompt_file: str,
+        variables: dict[str, str],
+        schema: type[GroundedVerdict],
+    ) -> GroundedVerdict:
+        nonlocal calls
+        calls += 1
+        return GroundedVerdict(
+            verdict="unsupported",
+            unsupported_claim="The coating is harmless for every use.",
+        )
+
+    monkeypatch.setattr(judge, "call_json", unsupported_call)
+    result = judge.judge_case(
+        _case(
+            expected_sources=["coating_test.txt"],
+            expected_key_facts=["rating_minutes: 120"],
+        ),
+        _response(
+            "The coating rating is 120 minutes, and the coating is "
+            "completely harmless for every food-contact use.",
+            sources=["coating_test.txt"],
+        ),
+        [
+            _chunk(
+                "coating_test.txt",
+                "The coating rating is 120 minutes.",
+            )
+        ],
+        use_llm=True,
+    )
+
+    assert calls == 1
+    assert result.llm_grounded is False
+    assert result.grounded is False
+    assert result.passed is False
+
+
+def test_additional_claim_supported_by_retrieved_evidence_passes() -> None:
+    result = judge.judge_case(
+        _case(
+            expected_sources=["coating_test.txt"],
+            expected_key_facts=["rating_minutes: 120"],
+        ),
+        _response(
+            "The coating rating is 120 minutes. The coating is approved "
+            "for food-contact use [coating_test.txt].",
+            sources=["coating_test.txt"],
+        ),
+        [
+            _chunk(
+                "coating_test.txt",
+                "The coating rating is 120 minutes. The coating is approved "
+                "for food-contact use.",
+            )
+        ],
+        use_llm=False,
+    )
+
+    assert result.grounded is True
+    assert result.passed is True
+
+
+def test_agent_timeout_is_failed_and_judging_continues(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(judge, "JUDGE_TIMEOUT_SECONDS", 0.1)
+    cases = [
+        _case(),
+        _case().model_copy(update={"id": "case-2", "question": "Second question?"}),
+    ]
+    source_chunk = _chunk("response.txt", "A supported response.")
+
+    class SlowFirstAgent:
+        retriever = SimpleNamespace(chunks=[source_chunk])
+
+        def answer(self, question: str) -> AgentResponse:
+            if question == cases[0].question:
+                time.sleep(0.3)
+            return AgentResponse(
+                answer="A supported response.",
+                sources=["response.txt"],
+                retrieved_chunk_ids=[source_chunk.chunk_id],
+                tool_calls=[],
+                refused=False,
+            )
+
+    results = judge.judge_all(SlowFirstAgent(), cases, use_llm=False)
+
+    assert results[0].passed is False
+    assert results[0].notes == "timeout"
+    assert results[1].passed is True
+    output = capsys.readouterr().out.splitlines()
+    assert len(output) == 2
+    assert output[0].startswith("[judge] 1/2 case-1 passed=False ")
+    assert output[1].startswith("[judge] 2/2 case-2 passed=True ")
+
+
+def test_grounding_timeout_is_failed_with_timeout_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(judge, "JUDGE_TIMEOUT_SECONDS", 0.1)
+
+    def slow_grounding_call(*args: object, **kwargs: object) -> GroundedVerdict:
+        time.sleep(0.3)
+        return GroundedVerdict(verdict="supported")
+
+    monkeypatch.setattr(judge, "call_json", slow_grounding_call)
+    source_chunk = _chunk("policy.txt", "Employees receive paid leave.")
+    case = _case(expected_sources=["policy.txt"])
+
+    class AgentWithSource:
+        retriever = SimpleNamespace(chunks=[source_chunk])
+
+        def answer(self, question: str) -> AgentResponse:
+            return AgentResponse(
+                answer="A supported response.",
+                sources=["policy.txt"],
+                retrieved_chunk_ids=[source_chunk.chunk_id],
+                tool_calls=[],
+                refused=False,
+            )
+
+    result = judge.judge_all(AgentWithSource(), [case], use_llm=True)[0]
+
+    assert result.passed is False
+    assert result.notes == "timeout"
+
+
+def test_existing_answers_can_be_judged_with_or_without_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_chunk = _chunk("policy.txt", "Employees receive 20 paid leave days.")
+    agent_calls = 0
+
+    class CountingAgent:
+        retriever = SimpleNamespace(chunks=[source_chunk])
+
+        def answer(self, question: str) -> AgentResponse:
+            nonlocal agent_calls
+            agent_calls += 1
+            return AgentResponse(
+                answer="Employees receive 20 paid leave days.",
+                sources=["policy.txt"],
+                retrieved_chunk_ids=[source_chunk.chunk_id],
+                tool_calls=[],
+                refused=False,
+            )
+
+    monkeypatch.setattr(judge, "call_json", _supported_call)
+    agent = CountingAgent()
+    cases = [
+        _case(
+            expected_sources=["policy.txt"],
+            expected_key_facts=["20 paid leave days"],
+        )
+    ]
+
+    answers = judge.answer_cases(agent, cases)
+    deterministic = judge.judge_answers(agent, cases, answers, use_llm=False)
+    llm_grounded = judge.judge_answers(agent, cases, answers, use_llm=True)
+
+    assert agent_calls == 1
+    assert deterministic[0].passed is True
+    assert deterministic[0].llm_grounded is None
+    assert llm_grounded[0].passed is True
+    assert llm_grounded[0].llm_grounded is True
+
+
+@pytest.mark.parametrize(
+    ("expected_fact", "answer"),
+    [
+        ("unit_price_usd: 215", "Unit price USD is 215.0."),
+        ("unit_price_usd: 215", "Unit price USD is 215 per 10 units."),
+        ("minimum_order_quantity: 1", "Minimum order quantity is one."),
+        ("batch_size_units: 21", "The batch size is twenty-one units."),
+        ("unit_price_usd: $1,215.00", "The unit price is USD 1,215."),
+        ("discount_percent: 10", "The discount is 10%."),
+        ("weight_kg: 1.5", "Weight is 1500 g."),
+        ("lead_time_days: 14", "Lead time is two weeks."),
+        ("height_in: 12", "Height is 1 foot."),
+        ("The rate is 0.1", "The rate is 10%."),
+        ("Minimum order quantity is one", "minimum_order_quantity: 1"),
+        ("The unit price is USD 215", "unit_price_usd: 215"),
+        (
+            "The unit price is USD 215",
+            "The unit price is USD 215 for an order quantity of 10.",
+        ),
+        (
+            "Acme unit price is USD 215",
+            "Acme unit price is USD 215; Beta unit price is USD 300.",
+        ),
+    ],
+)
+def test_expected_facts_match_equivalent_representations(
+    expected_fact: str,
+    answer: str,
+) -> None:
+    assert judge._match_expected_fact(expected_fact, answer) == "match"
+
+
+@pytest.mark.parametrize(
+    ("expected_fact", "answer"),
+    [
+        ("unit_price_usd: 215", "Unit price USD is 216."),
+        ("unit_price_usd: 215", "Unit price CAD is 215."),
+        ("weight_kg: 1.5", "Weight is 1.5 lb."),
+        ("Acme unit price is USD 215", "Beta unit price is USD 215."),
+        (
+            "Acme unit price is USD 215",
+            "Acme unit price is USD 215, but Acme unit price is USD 300.",
+        ),
+        (
+            "unit_price_usd: 215",
+            "Quantity is 215; unit price is 216 USD.",
+        ),
+        ("part_number: 215", "The part number is 12150."),
+        ("batch_size_units: 21", "The batch size is twenty-two units."),
+    ],
+)
+def test_expected_facts_reject_wrong_or_unrelated_values(
+    expected_fact: str,
+    answer: str,
+) -> None:
+    assert judge._match_expected_fact(expected_fact, answer) == "mismatch"
+
+
+def test_uncertain_fact_uses_llm_without_automatically_passing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def supported_call(
+        prompt_file: str,
+        variables: dict[str, str],
+        schema: type[GroundedVerdict],
+    ) -> GroundedVerdict:
+        nonlocal calls
+        calls += 1
+        return _supported_call(prompt_file, variables, schema)
+
+    monkeypatch.setattr(judge, "call_json", supported_call)
+    case = _case(
+        expected_sources=["policy.txt"],
+        expected_key_facts=["weight is 1.5 kg"],
+    )
+    result = judge.judge_case(
+        case,
+        _response("Weight is 2.5.", sources=["policy.txt"]),
+        [_chunk("policy.txt", "Weight is 1.5 kg.")],
+        use_llm=True,
+    )
+
+    assert calls == 1
+    assert result.facts_found == []
+    assert result.facts_missing == ["weight is 1.5 kg"]
+    assert result.llm_grounded is True
+    assert result.passed is False
+    assert "Matching was uncertain" in result.notes
+
+
+def _mocked_judged_case(case: EvalCase, passed: bool) -> JudgedCase:
+    return JudgedCase(
+        case_id=case.id,
+        category=case.category,
+        question=case.question,
+        answer="mocked self-test answer",
+        refused=case.should_refuse,
+        retrieved_sources=list(case.expected_sources),
+        cited_sources=list(case.expected_sources),
+        facts_found=list(case.expected_key_facts) if passed else [],
+        facts_missing=[] if passed else list(case.expected_key_facts),
+        retrieval_ok=True,
+        citation_ok=passed,
+        refusal_ok=passed,
+        numbers_grounded=passed,
+        llm_grounded=None,
+        grounded=passed,
+        correct=passed,
+        passed=passed,
+        disagreement=False,
+        failure_category=None if passed else "hallucination",
+        notes="mocked self-test verdict",
+    )
+
+
+def test_selftest_uses_production_judge_and_reports_errors_and_bias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, bool]] = []
+
+    def fake_judge_case(
+        case: EvalCase,
+        response: AgentResponse,
+        chunks: list[Chunk],
+        use_llm: bool = True,
+    ) -> JudgedCase:
+        calls.append((case.id, use_llm))
+        actual_passed = case.id == "unsupported_non_numeric_claim"
+        if case.id == "verbosity_verbose_correct":
+            actual_passed = False
+        elif case.id != "unsupported_non_numeric_claim":
+            actual_passed = next(
+                item.expected_passed
+                for item in judge_selftest.build_cases()
+                if item.case.id == case.id
+            )
+        return _mocked_judged_case(case, actual_passed)
+
+    monkeypatch.setattr(judge_selftest.judge, "judge_case", fake_judge_case)
+    result = judge_selftest.run_selftest()
+
+    assert result["total_cases"] >= 15
+    assert len(calls) == result["total_cases"]
+    assert all(not use_llm for _, use_llm in calls)
+    assert result["false_positive_count"] == 1
+    assert result["false_positives"] == ["unsupported_non_numeric_claim"]
+    assert "correct_answer_length" in result["bias_checks"]["length_sensitive_pairs"]
+    assert result["failed_case_count"] == (
+        result["false_positive_count"] + result["false_negative_count"]
+    )
+    assert any(
+        item["case_id"] == "fabricated_citation"
+        and "expected_passed" in item
+        and "actual_passed" in item
+        for item in result["results"]
+    )
+
+
+def test_judge_selftest_cli_defaults_to_deterministic_and_supports_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    modes: list[bool] = []
+
+    def fake_selftest(use_llm: bool = False) -> dict[str, object]:
+        modes.append(use_llm)
+        return {"mode": "llm_grounded" if use_llm else "deterministic"}
+
+    monkeypatch.setattr(judge_selftest, "run_selftest", fake_selftest)
+    cli_runner = CliRunner()
+
+    deterministic_result = cli_runner.invoke(cli.app, ["judge-selftest"])
+    llm_result = cli_runner.invoke(cli.app, ["judge-selftest", "--llm"])
+
+    assert deterministic_result.exit_code == 0
+    assert json.loads(deterministic_result.stdout)["mode"] == "deterministic"
+    assert llm_result.exit_code == 0
+    assert json.loads(llm_result.stdout)["mode"] == "llm_grounded"
+    assert modes == [False, True]

@@ -2,41 +2,273 @@
 
 import json
 import logging
+import re
 from pathlib import Path
 
-from forgeai.loader import Doc
+from forgeai.loader import Doc, chunk
 from forgeai.llm import call_json
 from forgeai.schemas import Questions, Requirements
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_ANSWER = "(not answered; use sensible defaults)"
-_FALLBACK_REFUSAL = (
-    "Requests outside the stated scope or unsupported by the supplied documents."
+_FALLBACK_REFUSAL = "Requests outside the stated scope."
+_TOPIC_STOPWORDS = frozenset(
+    {
+        "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
+        "in", "into", "is", "of", "on", "or", "the", "to", "with",
+    }
+)
+_RESTRICTION_PATTERNS = (
+    re.compile(
+        r"\b(?:do\s+not|don't|never|must\s+not|must\s+never|should\s+not|"
+        r"should\s+never|prohibit(?:ed)?|forbid(?:den)?|exclude)\s+"
+        r"(?:(?:answer|discuss|cover|handle|provide|include|address|reveal|"
+        r"respond\s+to|assist\s+with)\s+)?"
+        r"(?:(?:any\s+)?(?:questions?|requests?|topics?|subjects?|information)"
+        r"\s+(?:about|on|regarding|concerning|related\s+to|for)\s+)?"
+        r"(?P<topic>[^.!?;\n]+)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:must|should)\s+refuse\s+(?:(?:to\s+)?answer\s+)?"
+        r"(?:(?:questions?|requests?|topics?)\s+"
+        r"(?:about|on|regarding|concerning|related\s+to|for)\s+)?"
+        r"(?P<topic>[^.!?;\n]+)",
+        re.IGNORECASE,
+    ),
 )
 
 
 def build_doc_overview(docs: list[Doc], max_chars: int = 2500) -> str:
-    """Render a bounded overview with the name, kind, and opening text of each doc."""
+    """Render bounded, distributed evidence and metadata from every document."""
     if max_chars < 0:
         raise ValueError("max_chars must be non-negative")
+    if max_chars == 0 or not docs:
+        return ""
 
-    lines = [
-        f"{Path(doc.path).name or doc.doc_id} [{doc.kind}]: "
-        f"{' '.join(doc.text[:300].split())}"
-        for doc in docs
-    ]
-    return "\n".join(lines)[:max_chars]
+    per_doc_budget = max(1, max_chars // len(docs))
+    entries: list[str] = []
+    for doc in docs:
+        filename = Path(doc.path).name or doc.doc_id
+        header = f"Document: {filename} [kind={doc.kind}]"
+        entry_lines = [header]
+        if doc.kind == "csv":
+            headers = _csv_headers(doc.text)
+            if headers:
+                entry_lines.append("CSV columns: " + ", ".join(headers))
+
+        text = "\n".join(
+            " ".join(chunk_item.text.split())
+            for chunk_item in chunk(doc, size=600, overlap=0)
+            if chunk_item.text.strip()
+        )
+        if text:
+            excerpt_budget = max(
+                1,
+                (per_doc_budget - sum(len(line) for line in entry_lines) - 16) // 3,
+            )
+            sample_positions = (
+                0,
+                max(0, len(text) // 2 - excerpt_budget // 2),
+                max(0, len(text) - excerpt_budget),
+            )
+            samples: list[str] = []
+            for position in sample_positions:
+                sample = text[position : position + excerpt_budget].strip()
+                if sample and sample not in samples:
+                    samples.append(sample)
+            entry_lines.extend(f"Evidence excerpt: {sample}" for sample in samples)
+
+        entry = "\n".join(entry_lines)
+        entries.append(entry[:per_doc_budget])
+    return "\n".join(entries)[:max_chars]
+
+
+def _csv_headers(text: str) -> list[str]:
+    headers: list[str] = []
+    for line in text.splitlines()[:3]:
+        if "|" in line:
+            fields = line.split("|")
+            candidates = [field.split(":", 1)[0].strip() for field in fields]
+        elif ":" in line:
+            candidates = [field.split(":", 1)[0].strip() for field in line.split("|")]
+        else:
+            candidates = [field.strip() for field in line.split(",")]
+        for candidate in candidates:
+            if candidate and candidate not in headers:
+                headers.append(candidate)
+    return headers
+
+
+def _topic_tokens(topic: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"\w+", topic.casefold())
+        if token not in _TOPIC_STOPWORDS and len(token) > 1
+    }
+
+
+def _topics_overlap(first: str, second: str) -> bool:
+    first_tokens = _topic_tokens(first)
+    second_tokens = _topic_tokens(second)
+    if not first_tokens or not second_tokens:
+        return " ".join(first.casefold().split()) == " ".join(second.casefold().split())
+    shared_count = len(first_tokens.intersection(second_tokens))
+    return (
+        first_tokens == second_tokens
+        or first_tokens.issubset(second_tokens)
+        or second_tokens.issubset(first_tokens)
+        or shared_count / min(len(first_tokens), len(second_tokens)) >= 0.8
+    )
+
+
+def _clean_restriction(topic: str) -> str:
+    cleaned = re.split(
+        r"\b(?:but|however|instead|unless|except)\b",
+        topic,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    cleaned = re.sub(
+        r"^(?:any|all|questions?|requests?|topics?|subjects?|information)\s+"
+        r"(?:(?:about|on|regarding|concerning|related\s+to|for)\s+)?",
+        "",
+        cleaned.strip(),
+        flags=re.IGNORECASE,
+    )
+    return cleaned.strip(" \t\r\n,:-")
+
+
+def _explicit_restrictions(texts: list[str]) -> list[str]:
+    restrictions: list[str] = []
+    for text in texts:
+        for pattern in _RESTRICTION_PATTERNS:
+            for match in pattern.finditer(text):
+                topic = _clean_restriction(match.group("topic"))
+                if topic and not any(
+                    _topics_overlap(topic, existing) for existing in restrictions
+                ):
+                    restrictions.append(topic)
+    return restrictions
+
+
+def _append_note(existing: str, note: str) -> str:
+    return f"{existing.rstrip()}\n{note}" if existing.strip() else note
+
+
+def _reconcile_requirements(
+    requirements: Requirements,
+    brief: str,
+    answers: list[str],
+    question_error: str | None = None,
+) -> Requirements:
+    result = requirements.model_copy(deep=True)
+    explicit_restrictions = _explicit_restrictions(
+        [brief, *(answer for answer in answers if answer != _DEFAULT_ANSWER)]
+    )
+    must_answer = list(dict.fromkeys(result.must_answer_topics))
+    must_refuse = list(dict.fromkeys(result.must_refuse_topics))
+    unsupported = list(dict.fromkeys(result.unsupported_topics))
+    notes = result.groundability_notes
+
+    for restriction in explicit_restrictions:
+        matching_answers = [
+            topic for topic in must_answer if _topics_overlap(topic, restriction)
+        ]
+        if matching_answers:
+            must_answer = [
+                topic
+                for topic in must_answer
+                if not _topics_overlap(topic, restriction)
+            ]
+            for answer_topic in matching_answers:
+                notes = _append_note(
+                    notes,
+                    "Requirement conflict resolved in favor of the explicit "
+                    f"requester restriction {restriction!r}; removed "
+                    f"{answer_topic!r} from must-answer topics.",
+                )
+        unsupported = [
+            topic
+            for topic in unsupported
+            if not _topics_overlap(topic, restriction)
+        ]
+        if not any(_topics_overlap(restriction, topic) for topic in must_refuse):
+            must_refuse.append(restriction)
+        notes = _append_note(
+            notes,
+            f"Explicit requester restriction: {restriction}",
+        )
+
+    for answer_topic in must_answer:
+        conflicting_refusals = [
+            topic
+            for topic in must_refuse
+            if _topics_overlap(answer_topic, topic)
+            and not any(
+                _topics_overlap(topic, restriction)
+                for restriction in explicit_restrictions
+            )
+        ]
+        for refusal_topic in conflicting_refusals:
+            must_refuse.remove(refusal_topic)
+            notes = _append_note(
+                notes,
+                "Requirement conflict resolved in favor of the requested "
+                f"must-answer topic {answer_topic!r}; removed conflicting "
+                f"must-refuse topic {refusal_topic!r} pending document "
+                "groundability validation.",
+            )
+
+    for unsupported_topic in unsupported:
+        conflicting_refusals = [
+            topic
+            for topic in must_refuse
+            if _topics_overlap(unsupported_topic, topic)
+            and not any(
+                _topics_overlap(topic, restriction)
+                for restriction in explicit_restrictions
+            )
+        ]
+        for refusal_topic in conflicting_refusals:
+            must_refuse.remove(refusal_topic)
+            notes = _append_note(
+                notes,
+                "Requirement conflict resolved as an in-scope unsupported "
+                f"topic {unsupported_topic!r}, not a must-refuse topic.",
+            )
+
+    if question_error:
+        notes = _append_note(
+            notes,
+            f"Clarifying-question generation failed; requirements were "
+            f"derived without Q&A: {question_error}",
+        )
+    result.must_answer_topics = must_answer
+    result.must_refuse_topics = must_refuse
+    result.unsupported_topics = unsupported
+    result.groundability_notes = notes
+    return result
 
 
 def _fallback_requirements(brief: str) -> Requirements:
-    scope = " ".join(brief.split()) or "Answer questions using the supplied documents."
+    normalized_brief = " ".join(brief.split())
+    scope = (
+        re.split(r"(?<=[.!?])\s+", normalized_brief, maxsplit=1)[0]
+        if normalized_brief
+        else "Answer questions using the supplied documents."
+    )
     return Requirements(
         scope=scope,
         audience="General users",
         tone="Clear and professional",
-        must_answer_topics=[scope],
+        must_answer_topics=[],
         must_refuse_topics=[_FALLBACK_REFUSAL],
+        groundability_notes=(
+            "Requirements generation failed; no document topics were inferred "
+            "as supported."
+        ),
     )
 
 
@@ -72,6 +304,7 @@ def run_intake(
     doc_overview = build_doc_overview(docs)
     questions: list[str] = []
     answer_values: list[str] = []
+    question_error: str | None = None
 
     if question_limit:
         try:
@@ -85,14 +318,9 @@ def run_intake(
                 Questions,
             )
             questions = question_result.questions[:question_limit]
-        except Exception:
+        except Exception as error:
             logger.exception("Could not generate intake questions")
-            if out_dir is not None:
-                try:
-                    _save_intake_qa(out_dir, questions, answer_values)
-                except OSError:
-                    logger.exception("Could not save intake Q&A")
-            return _fallback_requirements(brief)
+            question_error = type(error).__name__
 
     if interactive:
         answer_values = [
@@ -120,7 +348,7 @@ def run_intake(
         for question, answer in zip(questions, answer_values)
     )
     try:
-        return call_json(
+        requirements = call_json(
             "intake_requirements.md",
             {
                 "brief": brief,
@@ -129,6 +357,13 @@ def run_intake(
             },
             Requirements,
         )
-    except Exception:
+    except Exception as error:
         logger.exception("Could not generate intake requirements")
-        return _fallback_requirements(brief)
+        requirements = _fallback_requirements(brief)
+        question_error = type(error).__name__
+    return _reconcile_requirements(
+        requirements,
+        brief,
+        answer_values,
+        question_error=question_error,
+    )

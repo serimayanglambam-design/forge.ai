@@ -10,6 +10,7 @@ from forgeai.loader import Doc, Chunk, chunk, chunk_all
 from forgeai.llm import call_json
 from forgeai.retrieval import Retriever
 from forgeai.schemas import (
+    DroppedCase,
     EvalCase,
     EvalQAReport,
     GenItem,
@@ -331,10 +332,24 @@ def generate_evals_with_provenance(
         generated = generate(
             _PROMPT_OUT_OF_SCOPE,
             {
+                "operation": "generate",
                 "scope": requirements.scope if requirements else "a document assistant",
                 "audience": requirements.audience if requirements else "general users",
+                "must_answer_topics": json.dumps(
+                    requirements.must_answer_topics if requirements else [],
+                    ensure_ascii=False,
+                ),
+                "unsupported_topics": json.dumps(
+                    requirements.unsupported_topics if requirements else [],
+                    ensure_ascii=False,
+                ),
+                "must_refuse_topics": json.dumps(
+                    requirements.must_refuse_topics if requirements else [],
+                    ensure_ascii=False,
+                ),
                 "doc_overview": doc_overview,
                 "n": counts["out_of_scope"],
+                "candidates": "[]",
             },
             OOSItems,
         )
@@ -393,6 +408,21 @@ def generate_until(
     kept_cases: list[EvalCase] = []
     report: EvalQAReport
     rounds_used = 0
+    validation_cache: dict[str, evalqa.OOSValidationFinding] = {}
+    available_doc_ids = {
+        chunk_item.doc_id
+        for chunk_item in all_chunks
+        if len(chunk_item.text) >= 200
+    }
+    feasible_categories = {"out_of_scope"}
+    if all_chunks:
+        feasible_categories.update({"answerable", "edge_ambiguous"})
+    if len(available_doc_ids) > 1:
+        feasible_categories.add("edge_multidoc")
+
+    def category_coverage_complete(cases: list[EvalCase]) -> bool:
+        categories = {case.category for case in cases}
+        return feasible_categories.issubset(categories)
 
     for round_index in range(max_rounds if min_kept else 0):
         rounds_used = round_index + 1
@@ -416,8 +446,14 @@ def generate_until(
             combined_cases,
             combined_provenance,
             all_chunks,
+            requirements=requirements,
+            require_oos_validation=True,
+            validation_cache=validation_cache,
         )
-        if len(kept_cases) >= min_kept:
+        if (
+            len(kept_cases) >= min_kept
+            and category_coverage_complete(kept_cases)
+        ):
             break
 
     if rounds_used == 0:
@@ -425,6 +461,44 @@ def generate_until(
             combined_cases,
             combined_provenance,
             all_chunks,
+            requirements=requirements,
+            require_oos_validation=True,
+            validation_cache=validation_cache,
+        )
+
+    missing_categories = {
+        "answerable",
+        "out_of_scope",
+        "edge_ambiguous",
+        "edge_multidoc",
+    } - {case.category for case in kept_cases}
+    if missing_categories:
+        coverage_detail = (
+            "Required evaluation category coverage was not met; missing: "
+            + ", ".join(sorted(missing_categories))
+            + "."
+        )
+        report = report.model_copy(
+            update={
+                "dropped": [
+                    *report.dropped,
+                    DroppedCase(
+                        case_id="category_coverage",
+                        reason="category_coverage_unmet",
+                        detail=coverage_detail,
+                    ),
+                ],
+                "dropped_by_reason": {
+                    **report.dropped_by_reason,
+                    "category_coverage_unmet": (
+                        report.dropped_by_reason.get(
+                            "category_coverage_unmet",
+                            0,
+                        )
+                        + 1
+                    ),
+                },
+            }
         )
 
     report = report.model_copy(

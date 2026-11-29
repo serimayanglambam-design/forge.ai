@@ -4,11 +4,12 @@ import json
 import logging
 import tempfile
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from forgeai.judge import judge_all, score
-from forgeai.llm import call_json
+from forgeai.judge import answer_cases, judge_answers, score
+from forgeai.llm import BudgetExceeded, call_json, current_budget
 from forgeai.runner import Agent, load_agent
 from forgeai.schemas import (
     AgentDefinition,
@@ -55,6 +56,29 @@ def _write_json(out_path: Path, name: str, value: object) -> None:
             json.dump(value, output_file, ensure_ascii=False, indent=2)
     except Exception as error:
         _log_error(out_path, f"Could not write {name}", error)
+
+
+def _append_optimizer_event(
+    out_path: Path,
+    iteration: int,
+    phase: str,
+    message: str,
+    details: dict[str, object],
+) -> None:
+    entry: dict[str, object] = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "stage": "optimizer",
+        "iteration": iteration,
+        "phase": phase,
+        "message": message,
+        **details,
+    }
+    try:
+        out_path.mkdir(parents=True, exist_ok=True)
+        with (out_path / "events.jsonl").open("a", encoding="utf-8") as event_file:
+            event_file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        logger.exception("Could not append optimizer event for iteration %d", iteration)
 
 
 def _definition_json(definition: AgentDefinition) -> dict[str, object]:
@@ -193,6 +217,8 @@ def _try_patch(
                 },
                 PromptPatch,
             )
+        except BudgetExceeded:
+            raise
         except Exception as error:
             _log_error(out_path, "Prompt patch generation failed", error)
             return None
@@ -254,6 +280,8 @@ def _choose_patch(
                 applied_patches,
                 out_path,
             )
+        except BudgetExceeded:
+            raise
         except Exception as error:
             _log_error(out_path, f"Could not apply {category} patch", error)
             continue
@@ -301,23 +329,215 @@ def optimize(
     """Iteratively improve an agent definition based on judged evaluation cases."""
     out_path = Path(out_dir)
     current_definition = definition.model_copy(deep=True)
+    baseline_definition = definition.model_copy(deep=True)
     try:
         out_path.mkdir(parents=True, exist_ok=True)
     except Exception as error:
         logger.exception("Could not initialize optimizer output directory")
         return current_definition, []
 
-    try:
-        agent = _build_agent(current_definition, docs_dir)
-        baseline_results = judge_all(agent, cases, use_llm=use_llm_judge)
-        baseline_score = _score_pass_rate(baseline_results)
-    except Exception as error:
-        _log_error(out_path, "Baseline evaluation failed", error)
+    if not cases:
+        _write_json(
+            out_path,
+            "evaluation_scores.json",
+            {
+                "status": "incomplete",
+                "optimization_judge_mode": (
+                    "llm_grounded" if use_llm_judge else "deterministic"
+                ),
+                "optimization_evaluation_complete": False,
+                "quality_evaluation_complete": False,
+                "evaluation_cases_total": 0,
+                "evaluation_cases_completed": 0,
+                "evaluation_cases_incomplete": 0,
+                "early_stopping_reason": "no valid evaluation cases",
+            },
+        )
         return current_definition, []
 
-    current_results = baseline_results
-    current_score = baseline_score
-    current_failures = _failure_counts(current_results)
+    try:
+        agent = _build_agent(current_definition, docs_dir)
+        baseline_answers = answer_cases(agent, cases)
+        budget = current_budget()
+        if budget is not None and budget.budget_exhausted:
+            budget.record_evaluation(len(cases), 0, complete=False)
+            _write_json(
+                out_path,
+                "evaluation_scores.json",
+                {
+                    "status": "incomplete",
+                    "optimization_judge_mode": (
+                        "llm_grounded" if use_llm_judge else "deterministic"
+                    ),
+                    "optimization_evaluation_complete": False,
+                    "quality_evaluation_complete": False,
+                    "evaluation_cases_total": len(cases),
+                    "evaluation_cases_completed": 0,
+                    "evaluation_cases_incomplete": len(cases),
+                    "early_stopping_reason": budget.exhaustion_reason,
+                },
+            )
+            return current_definition, []
+        baseline_deterministic_results = judge_answers(
+            agent,
+            cases,
+            baseline_answers,
+            use_llm=False,
+        )
+        if len(baseline_deterministic_results) != len(cases):
+            raise RuntimeError("Baseline deterministic evaluation was incomplete")
+        if budget is not None:
+            budget.record_evaluation(
+                len(cases),
+                len(baseline_deterministic_results),
+                complete=True,
+            )
+        baseline_quality_results: list[JudgedCase] | None = None
+        try:
+            baseline_quality_results = judge_answers(
+                agent,
+                cases,
+                baseline_answers,
+                use_llm=True,
+                report_progress=True,
+            )
+        except BudgetExceeded:
+            if budget is None:
+                raise
+        if budget is not None and budget.budget_exhausted:
+            baseline_quality_results = None
+            budget.record_evaluation(len(cases), 0, complete=False)
+        elif len(baseline_quality_results or []) != len(cases):
+            if budget is not None:
+                budget.record_evaluation(
+                    len(cases),
+                    len(baseline_quality_results or []),
+                    complete=False,
+                )
+            baseline_quality_results = None
+        elif budget is not None:
+            budget.record_evaluation(len(cases), len(cases), complete=True)
+
+        if use_llm_judge and baseline_quality_results is None:
+            _write_json(
+                out_path,
+                "evaluation_scores.json",
+                {
+                    "status": "incomplete",
+                    "optimization_judge_mode": "llm_grounded",
+                    "optimization_evaluation_complete": False,
+                    "quality_evaluation_complete": False,
+                    "baseline_deterministic_score": _score_pass_rate(
+                        baseline_deterministic_results
+                    ),
+                    "baseline_llm_grounded_quality_score": None,
+                    "final_llm_grounded_quality_score": None,
+                    "evaluation_cases_total": len(cases),
+                    "evaluation_cases_completed": 0,
+                    "evaluation_cases_incomplete": len(cases),
+                    "early_stopping_reason": (
+                        budget.exhaustion_reason if budget is not None else None
+                    ),
+                },
+            )
+            return current_definition, []
+        baseline_optimization_results = (
+            baseline_quality_results
+            if use_llm_judge
+            else baseline_deterministic_results
+        )
+        baseline_optimization_score = _score_pass_rate(
+            baseline_optimization_results
+        )
+    except BudgetExceeded as error:
+        budget = current_budget()
+        if budget is not None:
+            budget.record_evaluation(len(cases), 0, complete=False)
+        _write_json(
+            out_path,
+            "evaluation_scores.json",
+            {
+                "status": "incomplete",
+                "optimization_judge_mode": (
+                    "llm_grounded" if use_llm_judge else "deterministic"
+                ),
+                "optimization_evaluation_complete": False,
+                "quality_evaluation_complete": False,
+                "evaluation_cases_total": len(cases),
+                "evaluation_cases_completed": 0,
+                "evaluation_cases_incomplete": len(cases),
+                "early_stopping_reason": str(error),
+            },
+        )
+        return current_definition, []
+    except Exception as error:
+        _log_error(out_path, "Baseline evaluation failed", error)
+        _write_json(
+            out_path,
+            "evaluation_scores.json",
+            {
+                "status": "incomplete",
+                "optimization_judge_mode": (
+                    "llm_grounded" if use_llm_judge else "deterministic"
+                ),
+                "optimization_evaluation_complete": False,
+                "quality_evaluation_complete": False,
+                "evaluation_cases_total": len(cases),
+                "evaluation_cases_completed": 0,
+                "evaluation_cases_incomplete": len(cases),
+                "early_stopping_reason": "baseline evaluation failed",
+            },
+        )
+        return current_definition, []
+
+    if baseline_quality_results is not None:
+        _write_json(
+            out_path,
+            "baseline_quality_results.json",
+            [
+                result.model_dump(mode="json")
+                for result in baseline_quality_results
+            ],
+        )
+    current_answers = baseline_answers
+    current_agent = agent
+    current_deterministic_results = baseline_deterministic_results
+    current_quality_results = baseline_quality_results
+    current_optimization_results = baseline_optimization_results
+    current_score = baseline_optimization_score
+    current_failures = _failure_counts(current_optimization_results)
+    optimization_mode = "llm_grounded" if use_llm_judge else "deterministic"
+    baseline_deterministic_score = _score_pass_rate(
+        baseline_deterministic_results
+    )
+    baseline_quality_score = (
+        _score_pass_rate(baseline_quality_results)
+        if baseline_quality_results is not None
+        else None
+    )
+    baseline_message = (
+        f"[opt] baseline: optimization score={current_score:.3f} "
+        f"({optimization_mode}); deterministic score="
+        f"{baseline_deterministic_score:.3f}; "
+        + (
+            f"LLM-grounded quality={baseline_quality_score:.3f}"
+            if baseline_quality_score is not None
+            else "LLM-grounded quality=unavailable"
+        )
+    )
+    print(baseline_message)
+    _append_optimizer_event(
+        out_path,
+        0,
+        "baseline_scores",
+        baseline_message,
+        {
+            "optimization_judge_mode": optimization_mode,
+            "optimization_score": current_score,
+            "deterministic_score": baseline_deterministic_score,
+            "llm_grounded_quality_score": baseline_quality_score,
+        },
+    )
     records = [
         IterationRecord(
             iteration=0,
@@ -328,7 +548,7 @@ def optimize(
             reverted=False,
             failures_before=current_failures,
             failures_after=current_failures,
-            failed_case_ids_before=_failed_case_ids(current_results),
+            failed_case_ids_before=_failed_case_ids(current_optimization_results),
             newly_broken_case_ids=[],
             newly_fixed_case_ids=[],
         )
@@ -337,24 +557,26 @@ def optimize(
         out_path,
         0,
         current_definition,
-        current_results,
+        current_optimization_results,
         records,
     )
 
     applied_patches: set[str] = set()
-    for iteration in range(1, max_iters + 1):
+    for iteration in range(1, min(max_iters, 3) + 1):
         if current_score >= 0.95 or not current_failures:
             break
 
         try:
             selected_patch = _choose_patch(
                 current_definition,
-                current_results,
+                current_optimization_results,
                 iteration,
                 current_score,
                 applied_patches,
                 out_path,
             )
+        except BudgetExceeded:
+            break
         except Exception as error:
             _log_error(out_path, f"Patch selection failed at iteration {iteration}", error)
             break
@@ -363,33 +585,109 @@ def optimize(
 
         candidate_definition, change, patch_key = selected_patch
         applied_patches.add(patch_key)
-        failed_before = _failed_case_ids(current_results)
+        patch_description = f"{change.field_changed} -> {change.new_value}"
+        before_message = (
+            f"[opt] iteration {iteration}: failures={current_failures} "
+            f"applying {patch_description} "
+            f"(optimization score mode={optimization_mode})"
+        )
+        print(before_message)
+        _append_optimizer_event(
+            out_path,
+            iteration,
+            "patch_started",
+            before_message,
+            {
+                "failures": current_failures,
+                "patch": patch_description,
+                "optimization_judge_mode": optimization_mode,
+                "optimization_score_before": current_score,
+            },
+        )
+        failed_before = _failed_case_ids(current_optimization_results)
         failures_before = dict(current_failures)
         passed_before = {
-            result.case_id for result in current_results if result.passed
+            result.case_id
+            for result in current_optimization_results
+            if result.passed
         }
 
         evaluation_failed = False
         try:
             candidate_agent = _build_agent(candidate_definition, docs_dir)
-            candidate_results = judge_all(
+            candidate_answers = answer_cases(candidate_agent, cases)
+            budget = current_budget()
+            if budget is not None and budget.budget_exhausted:
+                budget.record_evaluation(len(cases), 0, complete=False)
+                break
+            candidate_deterministic_results = judge_answers(
                 candidate_agent,
                 cases,
-                use_llm=use_llm_judge,
+                candidate_answers,
+                use_llm=False,
+                report_progress=not use_llm_judge,
             )
+            if len(candidate_deterministic_results) != len(cases):
+                raise RuntimeError("Candidate deterministic evaluation was incomplete")
+            if budget is not None:
+                budget.record_evaluation(
+                    len(cases),
+                    len(candidate_deterministic_results),
+                    complete=True,
+                )
+            if use_llm_judge:
+                candidate_quality_results = judge_answers(
+                    candidate_agent,
+                    cases,
+                    candidate_answers,
+                    use_llm=True,
+                    report_progress=True,
+                )
+                if budget is not None and budget.budget_exhausted:
+                    budget.record_evaluation(len(cases), 0, complete=False)
+                    break
+                if len(candidate_quality_results) != len(cases):
+                    if budget is not None:
+                        budget.record_evaluation(
+                            len(cases),
+                            len(candidate_quality_results),
+                            complete=False,
+                        )
+                    break
+                if budget is not None:
+                    budget.record_evaluation(
+                        len(cases),
+                        len(candidate_quality_results),
+                        complete=True,
+                    )
+                candidate_results = candidate_quality_results
+            else:
+                candidate_quality_results = None
+                candidate_results = candidate_deterministic_results
             candidate_score = _score_pass_rate(candidate_results)
+        except BudgetExceeded:
+            budget = current_budget()
+            if budget is not None:
+                budget.record_evaluation(len(cases), 0, complete=False)
+            break
         except Exception as error:
             _log_error(out_path, f"Candidate evaluation failed at iteration {iteration}", error)
             evaluation_failed = True
-            candidate_results = current_results
+            candidate_answers = current_answers
+            candidate_deterministic_results = current_deterministic_results
+            candidate_quality_results = None
+            candidate_results = current_optimization_results
             candidate_score = current_score
 
+        candidate_deterministic_score = _score_pass_rate(
+            candidate_deterministic_results
+        )
         passed_after = {
             result.case_id for result in candidate_results if result.passed
         }
         broken_ids = [
             result.case_id
-            for result in current_results
+            for result in current_optimization_results
             if result.passed and result.case_id not in passed_after
         ]
         fixed_ids = [
@@ -431,10 +729,159 @@ def optimize(
             candidate_results,
             records,
         )
+        quality_detail = (
+            f"; candidate LLM-grounded quality="
+            f"{_score_pass_rate(candidate_quality_results):.3f}"
+            if candidate_quality_results is not None
+            else ""
+        )
+        after_message = (
+            f"[opt] iteration {iteration}: optimization score "
+            f"{current_score:.3f} -> {candidate_score:.3f} "
+            f"({optimization_mode}); deterministic score="
+            f"{candidate_deterministic_score:.3f}{quality_detail}; "
+            f"{'reverted' if reverted else 'kept'}"
+        )
+        print(after_message)
+        _append_optimizer_event(
+            out_path,
+            iteration,
+            "patch_finished",
+            after_message,
+            {
+                "optimization_judge_mode": optimization_mode,
+                "optimization_score_before": current_score,
+                "optimization_score_after": candidate_score,
+                "deterministic_score": candidate_deterministic_score,
+                "candidate_llm_grounded_quality_score": (
+                    _score_pass_rate(candidate_quality_results)
+                    if candidate_quality_results is not None
+                    else None
+                ),
+                "status": "reverted" if reverted else "kept",
+            },
+        )
         if not reverted:
             current_definition = candidate_definition
-            current_results = candidate_results
+            current_agent = candidate_agent
+            current_answers = candidate_answers
+            current_deterministic_results = candidate_deterministic_results
+            current_quality_results = candidate_quality_results
+            current_optimization_results = candidate_results
             current_score = candidate_score
             current_failures = candidate_failures
+
+    try:
+        if current_definition == baseline_definition:
+            final_quality_results = baseline_quality_results
+        elif current_quality_results is not None:
+            final_quality_results = current_quality_results
+        else:
+            budget = current_budget()
+            if budget is not None and budget.budget_exhausted:
+                final_quality_results = None
+            else:
+                try:
+                    final_quality_results = judge_answers(
+                        current_agent,
+                        cases,
+                        current_answers,
+                        use_llm=True,
+                    )
+                except BudgetExceeded:
+                    final_quality_results = None
+                if budget is not None and budget.budget_exhausted:
+                    budget.record_evaluation(len(cases), 0, complete=False)
+                    final_quality_results = None
+
+        final_quality_score = (
+            _score_pass_rate(final_quality_results)
+            if final_quality_results is not None
+            else None
+        )
+        final_deterministic_score = _score_pass_rate(
+            current_deterministic_results
+        )
+        final_optimization_score = _score_pass_rate(
+            current_optimization_results
+        )
+        if final_quality_results is not None:
+            _write_json(
+                out_path,
+                "final_results.json",
+                [
+                    result.model_dump(mode="json")
+                    for result in final_quality_results
+                ],
+            )
+        budget = current_budget()
+        evaluation_scores = {
+            "status": "complete",
+            "optimization_judge_mode": optimization_mode,
+            "optimization_evaluation_complete": True,
+            "quality_evaluation_complete": final_quality_results is not None,
+            "evaluation_cases_total": len(cases),
+            "evaluation_cases_completed": len(current_optimization_results),
+            "evaluation_cases_incomplete": 0,
+            "quality_evaluation_cases_completed": (
+                len(final_quality_results)
+                if final_quality_results is not None
+                else 0
+            ),
+            "quality_evaluation_cases_incomplete": (
+                0 if final_quality_results is not None else len(cases)
+            ),
+            "baseline_optimization_score": baseline_optimization_score,
+            "final_optimization_score": final_optimization_score,
+            "baseline_deterministic_score": baseline_deterministic_score,
+            "final_deterministic_score": final_deterministic_score,
+            "baseline_llm_grounded_quality_score": baseline_quality_score,
+            "final_llm_grounded_quality_score": final_quality_score,
+            "early_stopping_reason": (
+                budget.exhaustion_reason
+                if budget is not None and budget.budget_exhausted
+                else None
+            ),
+        }
+        _write_json(out_path, "evaluation_scores.json", evaluation_scores)
+        final_message = (
+            f"[opt] final: optimization score={final_optimization_score:.3f} "
+            f"({optimization_mode}); deterministic score="
+            f"{final_deterministic_score:.3f}; "
+            + (
+                f"LLM-grounded quality={final_quality_score:.3f}"
+                if final_quality_score is not None
+                else "LLM-grounded quality=unavailable"
+            )
+        )
+        print(final_message)
+        _append_optimizer_event(
+            out_path,
+            len(records) - 1,
+            "final_scores",
+            final_message,
+            evaluation_scores,
+        )
+    except BudgetExceeded as error:
+        budget = current_budget()
+        if budget is not None:
+            budget.record_evaluation(len(cases), 0, complete=False)
+        _write_json(
+            out_path,
+            "evaluation_scores.json",
+            {
+                "status": "incomplete",
+                "optimization_judge_mode": optimization_mode,
+                "optimization_evaluation_complete": False,
+                "quality_evaluation_complete": False,
+                "evaluation_cases_total": len(cases),
+                "evaluation_cases_completed": 0,
+                "evaluation_cases_incomplete": len(cases),
+                "early_stopping_reason": str(error),
+            },
+        )
+        _log_error(out_path, "Final quality evaluation stopped by budget", error)
+    except Exception as error:
+        _log_error(out_path, "Final quality evaluation failed", error)
 
     return current_definition, records

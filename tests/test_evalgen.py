@@ -11,6 +11,7 @@ from forgeai.schemas import (
     GenItems,
     OOSItem,
     OOSItems,
+    Requirements,
 )
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "forgeai" / "prompts"
@@ -104,6 +105,42 @@ def test_failed_generation_call_is_logged_and_skipped(
     assert cases
     assert failed
     assert "Evaluation generation call failed" in caplog.text
+
+
+def test_oos_generation_receives_scope_and_topic_requirements(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, str | int] = {}
+
+    def capture_oos_prompt(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[GenItems] | type[OOSItems],
+    ) -> GenItems | OOSItems:
+        if schema is OOSItems:
+            captured.update(variables)
+        return _mock_call_json(prompt_file, variables, schema)
+
+    monkeypatch.setattr(evalgen, "call_json", capture_oos_prompt)
+    requirements = Requirements(
+        scope="Answers questions about workplace travel policies.",
+        audience="staff",
+        tone="formal",
+        must_answer_topics=["travel claims", "booking rules"],
+        must_refuse_topics=["personal tax advice"],
+    )
+
+    evalgen.generate_evals_with_provenance(
+        _documents(),
+        requirements=requirements,
+        n_target=8,
+    )
+
+    assert captured["operation"] == "generate"
+    assert captured["scope"] == requirements.scope
+    assert captured["must_answer_topics"] == '["travel claims", "booking rules"]'
+    assert captured["unsupported_topics"] == "[]"
+    assert captured["must_refuse_topics"] == '["personal tax advice"]'
 
 
 def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
@@ -253,7 +290,12 @@ def _report(generated: int, kept: int) -> EvalQAReport:
         generated=generated,
         kept=kept,
         dropped=[],
-        kept_by_category={"answerable": kept},
+        kept_by_category={
+            "answerable": 0,
+            "out_of_scope": 0,
+            "edge_ambiguous": 0,
+            "edge_multidoc": 0,
+        },
         dropped_by_reason={},
     )
 
@@ -270,14 +312,43 @@ def test_generate_until_stops_when_minimum_survives(
         seed: int,
     ) -> tuple[list[EvalCase], dict[str, list[str]]]:
         seeds.append(seed)
-        return [_round_case()], {"ans_001": ["explicit detail in source"]}
+        if seed == 10:
+            return [_round_case()], {"ans_001": ["explicit detail in source"]}
+        additional_cases = [
+            EvalCase(
+                id="oos_001",
+                category="out_of_scope",
+                question="How do I renew a passport?",
+                should_refuse=True,
+            ),
+            EvalCase(
+                id="amb_001",
+                category="edge_ambiguous",
+                question="Which policy does the request refer to?",
+                expected_key_facts=["explicit detail"],
+            ),
+            EvalCase(
+                id="multi_001",
+                category="edge_multidoc",
+                question="How do both policies apply?",
+                expected_key_facts=["explicit detail"],
+            ),
+        ]
+        return additional_cases, {
+            case.id: ["explicit detail in source"] for case in additional_cases
+        }
 
     def keep_all(
         cases: list[EvalCase],
         provenance: dict[str, list[str]],
         all_chunks: list[object],
+        **kwargs: object,
     ) -> tuple[list[EvalCase], EvalQAReport]:
-        return cases, _report(len(cases), len(cases))
+        report = _report(len(cases), len(cases))
+        category_counts = dict(report.kept_by_category)
+        for case in cases:
+            category_counts[case.category] += 1
+        return cases, report.model_copy(update={"kept_by_category": category_counts})
 
     monkeypatch.setattr(evalgen, "generate_evals_with_provenance", generate_round)
     monkeypatch.setattr(evalgen.evalqa, "qa_filter", keep_all)
@@ -291,8 +362,8 @@ def test_generate_until_stops_when_minimum_survives(
     )
 
     assert seeds == [10, 11]
-    assert len(cases) == 2
-    assert len(set(case.id for case in cases)) == 2
+    assert len(cases) == 4
+    assert len(set(case.id for case in cases)) == len(cases)
     assert set(provenance) == {case.id for case in cases}
     assert report.rounds_used == 2
     assert report.target_met is True
@@ -313,6 +384,7 @@ def test_generate_until_returns_target_met_false_at_round_limit(
         cases: list[EvalCase],
         provenance: dict[str, list[str]],
         all_chunks: list[object],
+        **kwargs: object,
     ) -> tuple[list[EvalCase], EvalQAReport]:
         return [], _report(len(cases), 0)
 
@@ -331,6 +403,85 @@ def test_generate_until_returns_target_met_false_at_round_limit(
     assert report.rounds_used == 3
     assert report.target_met is False
     assert report.generated == 3
+    coverage_drop = next(
+        drop for drop in report.dropped if drop.reason == "category_coverage_unmet"
+    )
+    assert "answerable" in coverage_drop.detail
+    assert report.dropped_by_reason["category_coverage_unmet"] == 1
+
+
+def test_generate_until_reports_unavailable_multidoc_coverage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    only_doc = [
+        Doc(
+            doc_id="only.txt",
+            kind="text",
+            text="A sufficiently detailed source. " * 12,
+            path="only.txt",
+        )
+    ]
+
+    def generate_round(
+        docs: list[Doc],
+        requirements: object,
+        n_target: int,
+        seed: int,
+    ) -> tuple[list[EvalCase], dict[str, list[str]]]:
+        cases = [
+            _round_case(),
+            EvalCase(
+                id="oos_001",
+                category="out_of_scope",
+                question="How do I renew a passport?",
+                should_refuse=True,
+            ),
+            EvalCase(
+                id="amb_001",
+                category="edge_ambiguous",
+                question="Which policy does the request refer to?",
+                expected_key_facts=["explicit detail"],
+            ),
+        ]
+        return cases, {case.id: ["explicit detail"] for case in cases}
+
+    def keep_all(
+        cases: list[EvalCase],
+        provenance: dict[str, list[str]],
+        all_chunks: list[object],
+        **kwargs: object,
+    ) -> tuple[list[EvalCase], EvalQAReport]:
+        category_counts = {
+            category: sum(case.category == category for case in cases)
+            for category in (
+                "answerable",
+                "out_of_scope",
+                "edge_ambiguous",
+                "edge_multidoc",
+            )
+        }
+        return cases, EvalQAReport(
+            generated=len(cases),
+            kept=len(cases),
+            dropped=[],
+            kept_by_category=category_counts,
+            dropped_by_reason={},
+        )
+
+    monkeypatch.setattr(evalgen, "generate_evals_with_provenance", generate_round)
+    monkeypatch.setattr(evalgen.evalqa, "qa_filter", keep_all)
+
+    cases, _, report = evalgen.generate_until(
+        only_doc,
+        requirements=None,
+        min_kept=3,
+        max_rounds=2,
+    )
+
+    assert len(cases) == 3
+    assert report.target_met is True
+    assert report.dropped_by_reason["category_coverage_unmet"] == 1
+    assert "edge_multidoc" in report.dropped[-1].detail
 
 
 def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
@@ -353,10 +504,15 @@ def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
             "avoid": "(none)",
         },
         "evalgen_out_of_scope.md": {
+            "operation": "generate",
             "scope": "a document assistant",
             "audience": "general users",
+            "must_answer_topics": "[]",
+            "unsupported_topics": "[]",
+            "must_refuse_topics": "[]",
             "doc_overview": "Document overview.",
             "n": 3,
+            "candidates": "[]",
         },
     }
 

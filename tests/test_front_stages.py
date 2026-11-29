@@ -238,7 +238,7 @@ def test_generator_drops_tools_with_generic_justifications(
     assert "generic or missing" in result.tool_justification["dropped:calculator"]
 
 
-def test_groundability_moves_unsupported_topic_to_refusal_scope(
+def test_groundability_keeps_unsupported_topics_separate_from_refusals(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_call_json(
@@ -251,12 +251,12 @@ def test_groundability_moves_unsupported_topic_to_refusal_scope(
         assert schema is TopicCheck
         return TopicCheck(
             supported=False,
-            evidence="The schedule changes every Monday.",
-            reason="The excerpts do not give enough information.",
+            reason="The reviewed documents do not describe an appeal process.",
         )
 
     monkeypatch.setattr(groundability, "call_json", fake_call_json)
-    requirements = _requirements(must_answer_topics=["schedule changes"])
+    topic = "compliance appeal process"
+    requirements = _requirements(must_answer_topics=[topic])
     doc = _doc()
     chunks = [
         Chunk(
@@ -269,19 +269,30 @@ def test_groundability_moves_unsupported_topic_to_refusal_scope(
     result = groundability.check_groundability(requirements, [doc], chunks)
 
     assert result.must_answer_topics == []
-    assert result.unsupported_topics == ["schedule changes"]
-    assert "schedule changes" in result.must_refuse_topics
-    assert "The schedule changes every Monday." in result.groundability_notes
-    assert requirements.must_answer_topics == ["schedule changes"]
+    assert result.unsupported_topics == [topic]
+    assert topic not in result.must_refuse_topics
+    assert "no concrete answer-bearing support was identified" in result.groundability_notes
+    assert "unsupported in-scope" in result.groundability_notes.casefold()
+    assert "Checked 1 topics" in result.groundability_notes
+    assert requirements.must_answer_topics == [topic]
 
 
-def test_groundability_deterministic_precheck_skips_llm_for_no_overlap(
+def test_groundability_retrieval_miss_is_uncertain_not_unsupported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def unexpected_call(*args: object, **kwargs: object) -> TopicCheck:
-        raise AssertionError("A topic with no retrieval overlap should skip the LLM")
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, str],
+        schema: type[TopicCheck],
+    ) -> TopicCheck:
+        assert prompt_file == "groundability_topic.md"
+        assert "DISTRIBUTED PASSAGES" in variables["excerpts"]
+        return TopicCheck(
+            supported=False,
+            reason="UNCERTAIN: the samples do not establish whether the documents cover it.",
+        )
 
-    monkeypatch.setattr(groundability, "call_json", unexpected_call)
+    monkeypatch.setattr(groundability, "call_json", fake_call_json)
     requirements = _requirements(must_answer_topics=["unrelated terminology"])
     chunks = [
         Chunk(
@@ -293,8 +304,256 @@ def test_groundability_deterministic_precheck_skips_llm_for_no_overlap(
 
     result = groundability.check_groundability(requirements, [_doc()], chunks)
 
+    assert result.must_answer_topics == ["unrelated terminology"]
+    assert result.unsupported_topics == []
+    assert "Uncertain groundability" in result.groundability_notes
+    assert "unrelated terminology" not in result.must_refuse_topics
+
+
+def test_groundability_supported_topic_removes_conflicting_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, str],
+        schema: type[TopicCheck],
+    ) -> TopicCheck:
+        return TopicCheck(
+            supported=True,
+            evidence="The schedule changes every Monday.",
+            reason="The schedule details are stated in the passage.",
+        )
+
+    monkeypatch.setattr(groundability, "call_json", fake_call_json)
+    requirements = _requirements(
+        must_answer_topics=["schedule changes"],
+        must_refuse_topics=["schedule changes"],
+    )
+    chunks = [
+        Chunk(
+            chunk_id="records.txt::0",
+            doc_id="records.txt",
+            text="The schedule changes every Monday.",
+        )
+    ]
+
+    result = groundability.check_groundability(requirements, [_doc()], chunks)
+
+    assert result.must_answer_topics == ["schedule changes"]
+    assert "schedule changes" not in result.must_refuse_topics
+    assert "conflict resolved using document evidence" in result.groundability_notes
+
+
+def test_groundability_uncertain_check_does_not_resolve_absence_as_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        groundability,
+        "call_json",
+        lambda *args, **kwargs: TopicCheck(
+            supported=False,
+            reason="UNCERTAIN: the excerpts may not include all relevant material.",
+        ),
+    )
+    result = groundability.check_groundability(
+        _requirements(must_answer_topics=["rare subject"]),
+        [_doc()],
+        [
+            Chunk(
+                chunk_id="records.txt::0",
+                doc_id="records.txt",
+                text="A representative document passage with useful details.",
+            )
+        ],
+    )
+
+    assert result.must_answer_topics == ["rare subject"]
+    assert result.unsupported_topics == []
+    assert "rare subject" not in result.must_refuse_topics
+
+
+def test_groundability_uses_csv_headers_and_row_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_excerpts: list[str] = []
+
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, str],
+        schema: type[TopicCheck],
+    ) -> TopicCheck:
+        seen_excerpts.append(variables["excerpts"])
+        return TopicCheck(
+            supported=True,
+            evidence="approved_limit: 250",
+            reason="The CSV row gives an approved limit.",
+        )
+
+    monkeypatch.setattr(groundability, "call_json", fake_call_json)
+    doc = Doc(
+        doc_id="limits.csv",
+        kind="csv",
+        text="record_id: 1 | approved_limit: 250\nrecord_id: 2 | approved_limit: 400",
+        path="limits.csv",
+    )
+    chunk = Chunk(
+        chunk_id="limits.csv::0",
+        doc_id="limits.csv",
+        text="record_id: 1 | approved_limit: 250",
+    )
+
+    result = groundability.check_groundability(
+        _requirements(must_answer_topics=["approved limit"]),
+        [doc],
+        [chunk],
+    )
+
+    assert result.must_answer_topics == ["approved limit"]
+    assert "CSV columns: record_id, approved_limit" in seen_excerpts[0]
+    assert "approved_limit: 250" in seen_excerpts[0]
+
+
+def test_groundability_reclassifies_intake_unsupported_topic_when_supported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        groundability,
+        "call_json",
+        lambda *args, **kwargs: TopicCheck(
+            supported=True,
+            evidence="The schedule changes every Monday.",
+            reason="The passage gives the schedule.",
+        ),
+    )
+    result = groundability.check_groundability(
+        _requirements(
+            must_answer_topics=[],
+            unsupported_topics=["schedule changes"],
+        ),
+        [_doc()],
+        [
+            Chunk(
+                chunk_id="records.txt::0",
+                doc_id="records.txt",
+                text="The schedule changes every Monday.",
+            )
+        ],
+    )
+
+    assert result.must_answer_topics == ["schedule changes"]
+    assert result.unsupported_topics == []
+    assert "schedule changes" not in result.must_refuse_topics
+
+
+def test_groundability_rejects_unverifiable_claimed_support(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        groundability,
+        "call_json",
+        lambda *args, **kwargs: TopicCheck(
+            supported=True,
+            evidence="A fabricated passage not in the documents.",
+            reason="The topic is covered.",
+        ),
+    )
+    result = groundability.check_groundability(
+        _requirements(must_answer_topics=["record contents"]),
+        [_doc()],
+        [
+            Chunk(
+                chunk_id="records.txt::0",
+                doc_id="records.txt",
+                text="The supplied records contain no such statement.",
+            )
+        ],
+    )
+
+    assert result.must_answer_topics == ["record contents"]
+    assert result.unsupported_topics == []
+    assert "Uncertain groundability" in result.groundability_notes
+
+
+def test_intake_preserves_explicit_restriction_over_document_support(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, object],
+        schema: type[Any],
+    ) -> Questions | Requirements:
+        if prompt_file == "intake_questions.md":
+            return Questions(questions=[])
+        return _requirements(
+            must_answer_topics=["travel reimbursements"],
+            must_refuse_topics=["travel reimbursements"],
+        )
+
+    monkeypatch.setattr(intake, "call_json", fake_call_json)
+    result = intake.run_intake(
+        "Build an assistant for policy records. Do not answer questions about travel reimbursements.",
+        [
+            Doc(
+                doc_id="policy.txt",
+                kind="text",
+                text="Travel reimbursements are available up to 250 units.",
+                path="policy.txt",
+            )
+        ],
+        interactive=False,
+    )
+
     assert result.must_answer_topics == []
-    assert result.unsupported_topics == ["unrelated terminology"]
+    assert "travel reimbursements" in result.must_refuse_topics
+    assert "Explicit requester restriction: travel reimbursements" in result.groundability_notes
+    assert "Explicit requester restriction" in result.groundability_notes
+
+
+def test_intake_resolves_nonexplicit_answer_refusal_conflict(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, object],
+        schema: type[Any],
+    ) -> Questions | Requirements:
+        if prompt_file == "intake_questions.md":
+            return Questions(questions=[])
+        return _requirements(
+            must_answer_topics=["record contents"],
+            must_refuse_topics=["record contents"],
+        )
+
+    monkeypatch.setattr(intake, "call_json", fake_call_json)
+    result = intake.run_intake(
+        "Build an assistant to answer questions about record contents.",
+        [_doc()],
+        interactive=False,
+    )
+
+    assert result.must_answer_topics == ["record contents"]
+    assert "record contents" not in result.must_refuse_topics
+    assert "pending document groundability validation" in result.groundability_notes
+
+
+def test_build_doc_overview_includes_metadata_csv_headers_and_distributed_text() -> None:
+    doc = Doc(
+        doc_id="long.csv",
+        kind="csv",
+        text=(
+            "record_id: first | status: open\n"
+            + ("middle evidence " * 80)
+            + "\n"
+            + ("final evidence " * 80)
+        ),
+        path="long.csv",
+    )
+
+    overview = intake.build_doc_overview([doc], max_chars=2500)
+
+    assert "Document: long.csv [kind=csv]" in overview
+    assert "CSV columns: record_id, status" in overview
+    assert "final evidence" in overview
 
 
 def test_intake_requirements_prompt_sets_document_grounded_constraints() -> None:
@@ -306,6 +565,7 @@ def test_intake_requirements_prompt_sets_document_grounded_constraints() -> None
     ).read_text(encoding="utf-8-sig")
 
     assert "one sentence stating what questions" in prompt
-    assert "5 to 8 specific topics taken from the document overview" in prompt
-    assert "documents do NOT cover" in prompt
-    assert "Do not list topics that are present" in prompt
+    assert "5 to 8 specific, relevant topics supported by the document evidence" in prompt
+    assert '"unsupported_topics"' in prompt
+    assert "explicit restrictions stated by the requester" in prompt
+    assert "Do not put an in-scope topic here merely because the documents do not support it" in prompt

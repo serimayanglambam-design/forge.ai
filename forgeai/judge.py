@@ -1,9 +1,13 @@
 """Deterministic and LLM-assisted evaluation of assistant responses."""
 
 import logging
+import queue
 import re
+import threading
+import time
+from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Callable, Literal, TypeVar, cast
 
 from forgeai.loader import Chunk
 from forgeai.llm import call_json
@@ -11,14 +15,223 @@ from forgeai.runner import Agent, AgentResponse
 from forgeai.schemas import EvalCase, GroundedVerdict, JudgedCase
 
 logger = logging.getLogger(__name__)
+JUDGE_TIMEOUT_SECONDS = 120
+_T = TypeVar("_T")
 
 FailureCategory = Literal[
     "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
 ]
-_NUMBER_PATTERN = re.compile(
-    r"(?<![\w.])(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?![\w.])"
-)
 _CITATION_PATTERN = re.compile(r"\[[^\]]*\]")
+_NUMBER_PATTERN = re.compile(
+    r"(?<![\w.,])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)"
+    r"(?!\w|\.\d|,\d)"
+)
+_IDENTIFIER_PATTERN = re.compile(r"\b[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+\b")
+_WORD_NUMBER_PATTERN = re.compile(r"[a-z]+", re.IGNORECASE)
+_NUMBER_WORDS: dict[str, int] = {
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+_SCALE_WORDS = {"hundred": 100, "thousand": 1_000, "million": 1_000_000}
+_TOKEN_ALIASES: dict[str, tuple[str, ...]] = {
+    "amt": ("amount",),
+    "cost": ("price",),
+    "costs": ("price",),
+    "desc": ("description",),
+    "max": ("maximum",),
+    "min": ("minimum",),
+    "moq": ("minimum", "order", "quantity"),
+    "pct": ("percent",),
+    "qty": ("quantity",),
+    "hrs": ("hour",),
+    "mins": ("minute",),
+    "secs": ("second",),
+}
+_STOPWORDS = frozenset(
+    {
+        "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
+        "has", "have", "in", "is", "it", "of", "on", "or", "that", "the",
+        "their", "this", "to", "was", "were", "with",
+    }
+)
+_GENERIC_CAPITALIZED = frozenset(
+    {
+        "a", "an", "and", "days", "description", "each", "maximum",
+        "minimum", "order", "payment", "price", "quantity", "stock",
+        "supplier", "the", "time", "total", "unit", "value",
+    }
+)
+_CURRENCY_CODES = frozenset(
+    {"AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "JPY", "NZD", "USD"}
+)
+_UNIT_ALIASES: dict[str, tuple[str, Decimal]] = {
+    "inch": ("length", Decimal("0.0254")),
+    "inches": ("length", Decimal("0.0254")),
+    "in": ("length", Decimal("0.0254")),
+    "foot": ("length", Decimal("0.3048")),
+    "feet": ("length", Decimal("0.3048")),
+    "ft": ("length", Decimal("0.3048")),
+    "yard": ("length", Decimal("0.9144")),
+    "yards": ("length", Decimal("0.9144")),
+    "yd": ("length", Decimal("0.9144")),
+    "mile": ("length", Decimal("1609.344")),
+    "miles": ("length", Decimal("1609.344")),
+    "mi": ("length", Decimal("1609.344")),
+    "millimeter": ("length", Decimal("0.001")),
+    "millimeters": ("length", Decimal("0.001")),
+    "mm": ("length", Decimal("0.001")),
+    "centimeter": ("length", Decimal("0.01")),
+    "centimeters": ("length", Decimal("0.01")),
+    "cm": ("length", Decimal("0.01")),
+    "meter": ("length", Decimal("1")),
+    "meters": ("length", Decimal("1")),
+    "metre": ("length", Decimal("1")),
+    "metres": ("length", Decimal("1")),
+    "m": ("length", Decimal("1")),
+    "kilometer": ("length", Decimal("1000")),
+    "kilometers": ("length", Decimal("1000")),
+    "kilometre": ("length", Decimal("1000")),
+    "kilometres": ("length", Decimal("1000")),
+    "km": ("length", Decimal("1000")),
+    "gram": ("mass", Decimal("1")),
+    "grams": ("mass", Decimal("1")),
+    "g": ("mass", Decimal("1")),
+    "kilogram": ("mass", Decimal("1000")),
+    "kilograms": ("mass", Decimal("1000")),
+    "kg": ("mass", Decimal("1000")),
+    "milligram": ("mass", Decimal("0.001")),
+    "milligrams": ("mass", Decimal("0.001")),
+    "mg": ("mass", Decimal("0.001")),
+    "pound": ("mass", Decimal("453.59237")),
+    "pounds": ("mass", Decimal("453.59237")),
+    "lb": ("mass", Decimal("453.59237")),
+    "lbs": ("mass", Decimal("453.59237")),
+    "ounce": ("mass", Decimal("28.349523125")),
+    "ounces": ("mass", Decimal("28.349523125")),
+    "oz": ("mass", Decimal("28.349523125")),
+    "milliliter": ("volume", Decimal("1")),
+    "milliliters": ("volume", Decimal("1")),
+    "millilitre": ("volume", Decimal("1")),
+    "millilitres": ("volume", Decimal("1")),
+    "ml": ("volume", Decimal("1")),
+    "liter": ("volume", Decimal("1000")),
+    "liters": ("volume", Decimal("1000")),
+    "litre": ("volume", Decimal("1000")),
+    "litres": ("volume", Decimal("1000")),
+    "l": ("volume", Decimal("1000")),
+    "second": ("time", Decimal("1")),
+    "seconds": ("time", Decimal("1")),
+    "sec": ("time", Decimal("1")),
+    "s": ("time", Decimal("1")),
+    "minute": ("time", Decimal("60")),
+    "minutes": ("time", Decimal("60")),
+    "min": ("time", Decimal("60")),
+    "hour": ("time", Decimal("3600")),
+    "hours": ("time", Decimal("3600")),
+    "hr": ("time", Decimal("3600")),
+    "day": ("time", Decimal("86400")),
+    "days": ("time", Decimal("86400")),
+    "week": ("time", Decimal("604800")),
+    "weeks": ("time", Decimal("604800")),
+    "month": ("month", Decimal("1")),
+    "months": ("month", Decimal("1")),
+    "year": ("year", Decimal("1")),
+    "years": ("year", Decimal("1")),
+}
+_FIELD_UNIT_TOKENS = frozenset(_UNIT_ALIASES) | {
+    "usd", "cad", "eur", "gbp", "aud", "nzd", "jpy", "cny", "chf",
+    "inr", "percent", "percentage", "pct",
+}
+_PERCENT_FIELD_TOKENS = frozenset({"percent", "percentage", "pct", "rate"})
+_FIELD_CUE_TOKENS = frozenset(
+    {
+        "amount", "balance", "charge", "count", "cost", "date", "day",
+        "delivery", "discount", "duration", "fee", "height", "length",
+        "lead", "mass", "maximum", "minimum", "number", "order", "payment",
+        "percent", "price", "quantity", "rate", "size", "stock", "tax",
+        "time", "total", "unit", "volume", "weight", "width", "year",
+    }
+)
+_META_EXPLANATION_PATTERN = re.compile(
+    r"^\s*(?:this|that)\s+"
+    r"(?:repeats?|restates?|summarizes?|rephrases?)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class _Quantity:
+    value: Decimal
+    start: int
+    end: int
+    unit: str | None = None
+    currency: str | None = None
+
+
+FactMatch = Literal["match", "mismatch", "uncertain"]
+
+
+@dataclass(frozen=True)
+class AnswerAttempt:
+    response: AgentResponse | None
+    error: Exception | None = None
+    elapsed_seconds: float = 0.0
+
+
+def _with_timeout(operation: Callable[[], _T]) -> _T:
+    """Run a potentially blocking model call with a hard caller-side timeout."""
+    completed: queue.Queue[tuple[bool, _T | Exception]] = queue.Queue(maxsize=1)
+
+    def run() -> None:
+        try:
+            completed.put((True, operation()))
+        except Exception as error:
+            completed.put((False, error))
+
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        succeeded, result = completed.get(timeout=JUDGE_TIMEOUT_SECONDS)
+    except queue.Empty as error:
+        raise TimeoutError("operation exceeded the judge timeout") from error
+    if not succeeded:
+        if isinstance(result, Exception):
+            raise result
+        raise RuntimeError("Timed operation failed without an exception")
+    return cast(_T, result)
+
+
+def _is_timeout(error: Exception) -> bool:
+    return (
+        isinstance(error, TimeoutError)
+        or "timeout" in type(error).__name__.casefold()
+        or "timed out" in str(error).casefold()
+    )
 
 
 def _normalize(text: str) -> str:
@@ -31,13 +244,609 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", without_punctuation).strip()
 
 
+def _canonical_token(token: str) -> str:
+    value = token.casefold()
+    if value in _TOKEN_ALIASES:
+        return " ".join(_TOKEN_ALIASES[value])
+    if len(value) > 4 and value.endswith("ies"):
+        return value[:-3] + "y"
+    if len(value) > 4 and value.endswith(("ches", "shes", "xes", "zes")):
+        return value[:-2]
+    if len(value) > 3 and value.endswith("s") and not value.endswith("ss"):
+        return value[:-1]
+    return value
+
+
+def _tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    separated = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+    for raw_token in re.findall(r"[a-z0-9]+", separated.casefold()):
+        tokens.extend(_canonical_token(raw_token).split())
+    return tokens
+
+
+def _parse_number_words(words: list[str]) -> tuple[Decimal, int] | None:
+    if not words or words[0] not in _NUMBER_WORDS:
+        return None
+
+    total = 0
+    group = 0
+    consumed = 0
+    for word in words:
+        if word in _NUMBER_WORDS:
+            group += _NUMBER_WORDS[word]
+        elif word == "hundred":
+            group = max(group, 1) * 100
+        elif word in {"thousand", "million"}:
+            scale = _SCALE_WORDS[word]
+            total += max(group, 1) * scale
+            group = 0
+        elif word == "and" and consumed:
+            consumed += 1
+            continue
+        else:
+            break
+        consumed += 1
+
+    if not consumed:
+        return None
+    return Decimal(total + group), consumed
+
+
+def _currency_in_window(text: str, start: int, end: int) -> str | None:
+    window = text[max(0, start - 12) : min(len(text), end + 16)]
+    codes = {
+        code.upper()
+        for code in re.findall(
+            r"\b(?:AUD|CAD|CHF|CNY|EUR|GBP|INR|JPY|NZD|USD)\b",
+            window,
+            flags=re.IGNORECASE,
+        )
+    }
+    if codes:
+        return next(iter(codes)) if len(codes) == 1 else "AMBIGUOUS"
+    if "€" in window:
+        return "EUR"
+    if "£" in window:
+        return "GBP"
+    if "$" in window or re.search(r"\bdollars?\b", window, re.IGNORECASE):
+        return "AMBIGUOUS"
+    if "¥" in window:
+        return "AMBIGUOUS"
+    return None
+
+
+def _unit_in_window(text: str, start: int, end: int) -> str | None:
+    window_start = max(0, start - 8)
+    window_end = min(len(text), end + 16)
+    window = text[window_start:window_end].casefold()
+    candidates: list[tuple[int, str]] = []
+    for unit in _UNIT_ALIASES:
+        for match in re.finditer(
+            rf"(?<![a-z]){re.escape(unit)}(?![a-z])",
+            window,
+        ):
+            absolute_start = window_start + match.start()
+            absolute_end = window_start + match.end()
+            if unit == "in" and (
+                absolute_start < end or absolute_start - end > 1
+            ):
+                continue
+            distance = (
+                start - absolute_end
+                if absolute_end <= start
+                else absolute_start - end
+                if absolute_start >= end
+                else 0
+            )
+            if distance <= 12:
+                candidates.append((distance, unit))
+    for match in re.finditer(r"(?:%|\bpercent(?:age)?\b)", window):
+        absolute_start = window_start + match.start()
+        absolute_end = window_start + match.end()
+        distance = (
+            start - absolute_end
+            if absolute_end <= start
+            else absolute_start - end
+            if absolute_start >= end
+            else 0
+        )
+        if distance <= 12:
+            candidates.append((distance, "percent"))
+    return min(candidates, default=(0, None))[1]
+
+
+def _extract_quantities(text: str) -> list[_Quantity]:
+    def preserve_number_word_identifier(match: re.Match[str]) -> str:
+        words = [
+            word.casefold()
+            for word in re.findall(r"[a-z]+", match.group(), re.IGNORECASE)
+        ]
+        parsed = _parse_number_words(words)
+        if parsed is not None and parsed[1] == len(words):
+            return match.group()
+        return " " * len(match.group())
+
+    searchable = _IDENTIFIER_PATTERN.sub(
+        preserve_number_word_identifier,
+        _CITATION_PATTERN.sub(lambda match: " " * len(match.group()), text),
+    )
+    mentions: list[tuple[Decimal, int, int]] = []
+    for match in _NUMBER_PATTERN.finditer(searchable):
+        value_text = match.group().replace(",", "")
+        value = Decimal(value_text)
+        if (
+            match.start() > 0
+            and searchable[match.start() - 1] in {"-", "\N{MINUS SIGN}"}
+            and (
+                match.start() < 2
+                or not searchable[match.start() - 2].isdigit()
+            )
+        ):
+            value = -value
+        mentions.append((value, match.start(), match.end()))
+
+    word_matches = list(_WORD_NUMBER_PATTERN.finditer(searchable))
+    for index, match in enumerate(word_matches):
+        if not (
+            match.group().casefold() in _NUMBER_WORDS
+            or match.group().casefold() in _SCALE_WORDS
+        ):
+            continue
+        words: list[str] = []
+        end_index = index
+        for candidate_index in range(index, len(word_matches)):
+            candidate = word_matches[candidate_index]
+            if words and not re.fullmatch(
+                r"[\s-]*",
+                searchable[word_matches[end_index].end() : candidate.start()],
+            ):
+                break
+            words.append(candidate.group().casefold())
+            end_index = candidate_index
+        parsed = _parse_number_words(words)
+        if parsed is None:
+            continue
+        value, consumed = parsed
+        final_match = word_matches[index + consumed - 1]
+        start = match.start()
+        end = final_match.end()
+        if any(start < numeric_end and end > numeric_start
+               for _, numeric_start, numeric_end in mentions):
+            continue
+        mentions.append((value, start, end))
+
+    quantities: list[_Quantity] = []
+    for value, start, end in sorted(mentions, key=lambda mention: mention[1]):
+        quantities.append(
+            _Quantity(
+                value=value,
+                start=start,
+                end=end,
+                unit=_unit_in_window(text, start, end),
+                currency=_currency_in_window(text, start, end),
+            )
+        )
+    return quantities
+
+
+def _field_tokens(field: str) -> list[str]:
+    return [
+        token
+        for token in _tokens(field)
+        if token not in _STOPWORDS
+        or token in _UNIT_ALIASES
+        or token.upper() in _CURRENCY_CODES
+        or token in _PERCENT_FIELD_TOKENS
+    ]
+
+
+def _field_match_tokens(field_tokens: list[str]) -> list[str]:
+    return [
+        token
+        for token in field_tokens
+        if token not in _FIELD_UNIT_TOKENS
+        and token.upper() not in _CURRENCY_CODES
+        and token not in _PERCENT_FIELD_TOKENS
+    ]
+
+
+def _context_tokens(text: str, quantities: list[_Quantity]) -> set[str]:
+    remaining = list(text)
+    for quantity in quantities:
+        for index in range(quantity.start, min(quantity.end, len(remaining))):
+            remaining[index] = " "
+    words = _tokens("".join(remaining))
+    return {
+        token
+        for token in words
+        if token not in _STOPWORDS
+        and token not in _FIELD_UNIT_TOKENS
+        and token not in _NUMBER_WORDS
+        and token not in _SCALE_WORDS
+    }
+
+
+def _entity_tokens(text: str) -> set[str]:
+    entities: set[str] = set()
+    for match in re.finditer(r"\b[A-Z][A-Za-z0-9]*\b", text):
+        token = match.group().casefold()
+        if (
+            token not in _GENERIC_CAPITALIZED
+            and token.upper() not in _CURRENCY_CODES
+            and token not in _FIELD_UNIT_TOKENS
+            and token not in _NUMBER_WORDS
+            and token not in _SCALE_WORDS
+        ):
+            entities.add(token)
+    return entities
+
+
+def _split_statements(text: str) -> list[str]:
+    return [
+        statement.strip()
+        for statement in re.split(
+            r"(?:[;\r\n]+|(?<=[.!?])\s+|,\s+(?:and|but|while|whereas)\s+)",
+            text,
+        )
+        if statement.strip()
+    ]
+
+
+def _claim_context_tokens(statement: str) -> set[str]:
+    without_citations = _CITATION_PATTERN.sub(" ", statement)
+    quantities = _extract_quantities(without_citations)
+    return _context_tokens(without_citations, quantities)
+
+
+def _uncertain_claims(answer: str, retrieved_chunks: list[Chunk]) -> list[str]:
+    evidence_tokens = [
+        _claim_context_tokens(evidence_statement)
+        for chunk_item in retrieved_chunks
+        for evidence_statement in _split_statements(chunk_item.text)
+    ]
+    uncertain: list[str] = []
+    for statement in _split_statements(answer):
+        if _META_EXPLANATION_PATTERN.match(statement):
+            continue
+        claim_tokens = _claim_context_tokens(statement)
+        if not claim_tokens:
+            continue
+        best_overlap = max(
+            (
+                len(claim_tokens.intersection(source_tokens))
+                / len(claim_tokens)
+                for source_tokens in evidence_tokens
+            ),
+            default=0.0,
+        )
+        if best_overlap < 0.6:
+            uncertain.append(statement)
+    return uncertain
+
+
+def _citation_labels(answer: str) -> list[str]:
+    labels: list[str] = []
+    for match in _CITATION_PATTERN.finditer(answer):
+        for citation in re.split(r"[,;]", match.group()[1:-1]):
+            label = re.sub(
+                r"^\s*(?:doc_id|source)\s*:\s*",
+                "",
+                citation,
+                flags=re.IGNORECASE,
+            ).strip()
+            if label:
+                labels.append(label)
+    return labels
+
+
+def _local_field_match(
+    statement: str,
+    quantity: _Quantity,
+    required_tokens: list[str],
+) -> bool:
+    if not required_tokens:
+        return True
+    raw_tokens = list(re.finditer(r"[a-z0-9]+", statement.casefold()))
+    quantity_index = sum(token.end() <= quantity.start for token in raw_tokens)
+    expanded: list[str] = []
+    expanded_quantity_index = 0
+    for index, token in enumerate(raw_tokens):
+        if index < quantity_index:
+            expanded_quantity_index += len(
+                _canonical_token(token.group()).split()
+            )
+        expanded.extend(_canonical_token(token.group()).split())
+    local_tokens = set(
+        expanded[max(0, expanded_quantity_index - 6) : expanded_quantity_index + 7]
+    )
+    return set(required_tokens).issubset(local_tokens)
+
+
+def _nearest_field_context(
+    statement: str,
+    quantity: _Quantity,
+    required_tokens: set[str],
+    required_sequence: list[str] | None = None,
+) -> bool:
+    if not required_tokens:
+        return True
+    raw_tokens = list(re.finditer(r"[a-z0-9]+", statement.casefold()))
+    words: list[str] = []
+    quantity_index = 0
+    for token in raw_tokens:
+        if token.end() <= quantity.start:
+            quantity_index += len(_canonical_token(token.group()).split())
+        words.extend(_canonical_token(token.group()).split())
+    context_positions = [
+        index for index, word in enumerate(words) if word in required_tokens
+    ]
+    if required_sequence:
+        sequence_positions = [
+            index
+            for index in range(len(words) - len(required_sequence) + 1)
+            if words[index : index + len(required_sequence)] == required_sequence
+        ]
+        if sequence_positions:
+            context_positions = [
+                position
+                for start in sequence_positions
+                for position in range(start, start + len(required_sequence))
+            ]
+    if not context_positions:
+        return False
+    context_distance = min(abs(index - quantity_index) for index in context_positions)
+    if context_distance > 7:
+        return False
+    other_field_distances = [
+        abs(index - quantity_index)
+        for index, word in enumerate(words)
+        if word in _FIELD_CUE_TOKENS and index not in context_positions
+    ]
+    return not other_field_distances or context_distance <= min(other_field_distances)
+
+
+def _quantity_with_field_semantics(
+    quantity: _Quantity,
+    field_tokens: list[str],
+) -> tuple[_Quantity, bool]:
+    currency_tokens = {
+        token.upper() for token in field_tokens if token.upper() in _CURRENCY_CODES
+    }
+    unit_tokens = [token for token in field_tokens if token in _UNIT_ALIASES]
+    inferred_currency = (
+        next(iter(currency_tokens))
+        if quantity.currency in {None, "AMBIGUOUS"}
+        and len(currency_tokens) == 1
+        else quantity.currency
+    )
+    inferred_unit = (
+        unit_tokens[0]
+        if quantity.unit is None and len(unit_tokens) == 1
+        else quantity.unit
+    )
+    return (
+        _Quantity(
+            value=quantity.value,
+            start=quantity.start,
+            end=quantity.end,
+            unit=inferred_unit,
+            currency=inferred_currency,
+        ),
+        quantity.unit == "percent"
+        or any(token in _PERCENT_FIELD_TOKENS for token in field_tokens),
+    )
+
+
+def _quantity_context_tokens(quantities: list[_Quantity]) -> set[str]:
+    tokens: set[str] = set()
+    for quantity in quantities:
+        if quantity.unit is not None:
+            tokens.update(_tokens(quantity.unit))
+        if quantity.currency is not None:
+            tokens.add(quantity.currency.casefold())
+    return tokens
+
+
+def _quantity_equivalence(
+    expected: _Quantity,
+    answer: _Quantity,
+    percentage_semantics: bool,
+) -> FactMatch:
+    if expected.currency == "AMBIGUOUS" or answer.currency == "AMBIGUOUS":
+        return "uncertain"
+    if expected.currency and answer.currency and expected.currency != answer.currency:
+        return "mismatch"
+    if bool(expected.currency) != bool(answer.currency):
+        return "uncertain"
+
+    expected_unit = _UNIT_ALIASES.get(expected.unit or "")
+    answer_unit = _UNIT_ALIASES.get(answer.unit or "")
+    if expected.unit == "percent" or answer.unit == "percent":
+        if not percentage_semantics:
+            return "mismatch"
+        expected_fraction = (
+            expected.value / Decimal(100)
+            if expected.unit == "percent"
+            else expected.value
+            if percentage_semantics and abs(expected.value) <= 1
+            else expected.value / Decimal(100)
+        )
+        answer_fraction = (
+            answer.value / Decimal(100)
+            if answer.unit == "percent"
+            else answer.value
+            if percentage_semantics and abs(answer.value) <= 1
+            else answer.value / Decimal(100)
+        )
+        return (
+            "match"
+            if expected_fraction == answer_fraction
+            else "mismatch"
+        )
+    if expected_unit is not None or answer_unit is not None:
+        if expected_unit is None or answer_unit is None:
+            return "uncertain"
+        if expected_unit[0] != answer_unit[0]:
+            return "mismatch"
+        expected_value = expected.value * expected_unit[1]
+        answer_value = answer.value * answer_unit[1]
+        return "match" if expected_value == answer_value else "mismatch"
+    if expected.value == answer.value:
+        return "match"
+    return "mismatch"
+
+
+def _structured_fact(expected_fact: str) -> tuple[str, str] | None:
+    match = re.match(
+        r"^\s*([A-Za-z][A-Za-z _-]{0,59}):\s*(.+?)\s*$",
+        expected_fact,
+    )
+    if match is None:
+        return None
+    return match.group(1).strip(), match.group(2).strip()
+
+
+def _match_expected_fact(expected_fact: str, answer: str) -> FactMatch:
+    structured = _structured_fact(expected_fact)
+    if structured is not None:
+        field, value_text = structured
+        field_tokens = _field_tokens(field)
+        field_match_tokens = _field_match_tokens(field_tokens)
+        expected_text = value_text
+    else:
+        expected_text = expected_fact
+        expected_quantities = _extract_quantities(expected_text)
+        required_context = _context_tokens(expected_text, expected_quantities)
+        field_tokens = list(required_context)
+        field_match_tokens = []
+
+    expected_quantities = _extract_quantities(expected_text)
+    if not structured:
+        required_context.update(_quantity_context_tokens(expected_quantities))
+        field_tokens = list(required_context)
+    answer_statements = _split_statements(answer)
+    if not expected_quantities:
+        expected_value_tokens = _tokens(expected_text)
+        if structured:
+            expected_value_tokens = _tokens(expected_text)
+        for statement in answer_statements:
+            statement_tokens = _tokens(statement)
+            for start in range(
+                max(0, len(statement_tokens) - len(expected_value_tokens) + 1)
+            ):
+                if (
+                    expected_value_tokens
+                    and statement_tokens[start : start + len(expected_value_tokens)]
+                    == expected_value_tokens
+                ):
+                    if not structured or set(field_match_tokens).issubset(
+                        set(statement_tokens)
+                    ):
+                        return "match"
+        if structured:
+            for statement in answer_statements:
+                statement_tokens = set(_tokens(statement))
+                if set(field_match_tokens).issubset(statement_tokens):
+                    return "mismatch"
+            return "uncertain" if expected_value_tokens else "mismatch"
+        if not expected_value_tokens:
+            return "uncertain"
+        best_overlap = max(
+            (
+                len(set(expected_value_tokens).intersection(_tokens(statement)))
+                / len(set(expected_value_tokens))
+                for statement in answer_statements
+            ),
+            default=0.0,
+        )
+        return "uncertain" if best_overlap >= 0.5 else "mismatch"
+
+    expected_entities = _entity_tokens(expected_fact)
+    expected_quantities = [
+        _quantity_with_field_semantics(quantity, field_tokens)
+        for quantity in expected_quantities
+    ]
+    matched_expected: set[int] = set()
+    uncertain = False
+    conflict = False
+
+    for statement in answer_statements:
+        statement_quantities = _extract_quantities(statement)
+        statement_tokens = set(_tokens(statement))
+        if not structured:
+            statement_tokens.update(_quantity_context_tokens(statement_quantities))
+            if required_context:
+                overlap = len(required_context.intersection(statement_tokens))
+                if overlap / len(required_context) < 0.6:
+                    if overlap:
+                        uncertain = True
+                    continue
+            elif not expected_entities:
+                uncertain = True
+                continue
+
+        for answer_quantity in statement_quantities:
+            if structured:
+                if not _local_field_match(
+                    statement,
+                    answer_quantity,
+                    field_match_tokens,
+                ) or not _nearest_field_context(
+                    statement,
+                    answer_quantity,
+                    set(field_match_tokens),
+                    field_match_tokens,
+                ):
+                    continue
+            elif not _nearest_field_context(
+                statement,
+                answer_quantity,
+                required_context,
+            ):
+                uncertain = True
+                continue
+            if expected_entities and not expected_entities.issubset(statement_tokens):
+                if not _entity_tokens(statement):
+                    uncertain = True
+                continue
+            answer_quantity, _ = _quantity_with_field_semantics(
+                answer_quantity,
+                field_tokens,
+            )
+            comparisons = [
+                _quantity_equivalence(
+                    expected_quantity,
+                    answer_quantity,
+                    percent_semantics,
+                )
+                for expected_quantity, percent_semantics in expected_quantities
+            ]
+            if "match" in comparisons:
+                matched_expected.update(
+                    index
+                    for index, result in enumerate(comparisons)
+                    if result == "match"
+                )
+            elif "uncertain" in comparisons:
+                uncertain = True
+            else:
+                conflict = True
+
+    if conflict:
+        return "mismatch"
+    if len(matched_expected) == len(expected_quantities):
+        return "match"
+    if uncertain or matched_expected:
+        return "uncertain"
+    return "mismatch"
+
+
 def _number_values(text: str) -> set[str]:
-    text_without_citations = _CITATION_PATTERN.sub(" ", text)
-    values: set[str] = set()
-    for match in _NUMBER_PATTERN.findall(text_without_citations):
-        value = Decimal(match.replace(",", "")).normalize()
-        values.add(format(value, "f"))
-    return values
+    return {
+        format(quantity.value.normalize(), "f")
+        for quantity in _extract_quantities(text)
+    }
 
 
 def _failure_category(
@@ -87,16 +896,21 @@ def judge_case(
     use_llm: bool = True,
 ) -> JudgedCase:
     """Evaluate one response, applying deterministic checks before the LLM judge."""
-    normalized_answer = _normalize(response.answer)
-    facts_found = [
-        fact
+    fact_matches = {
+        fact: _match_expected_fact(fact, response.answer)
         for fact in case.expected_key_facts
-        if _normalize(fact) and _normalize(fact) in normalized_answer
+        if _normalize(fact)
+    }
+    facts_found = [
+        fact for fact, match in fact_matches.items() if match == "match"
     ]
     facts_missing = [
         fact
         for fact in case.expected_key_facts
-        if fact not in facts_found
+        if fact_matches.get(fact) != "match"
+    ]
+    uncertain_facts = [
+        fact for fact, match in fact_matches.items() if match == "uncertain"
     ]
 
     retrieved_sources = list(
@@ -105,12 +919,26 @@ def judge_case(
     retrieval_ok = all(
         source in retrieved_sources for source in case.expected_sources
     )
-    citation_ok = (
-        True
-        if case.category == "out_of_scope"
-        else all(source in response.sources for source in case.expected_sources)
+    available_sources = {source.casefold() for source in retrieved_sources}
+    citation_ok = case.category == "out_of_scope" or (
+        all(source in response.sources for source in case.expected_sources)
+        and all(
+            source.casefold() in available_sources
+            for source in response.sources
+        )
+        and all(
+            citation.casefold() in available_sources
+            for citation in _citation_labels(response.answer)
+        )
     )
     refusal_ok = response.refused == case.should_refuse
+    if response.refused:
+        uncertain_claims: list[str] = []
+    else:
+        uncertain_claims = _uncertain_claims(
+            response.answer,
+            retrieved_chunks,
+        )
     if response.refused:
         numbers_grounded = True
     else:
@@ -128,31 +956,44 @@ def judge_case(
 
     llm_grounded: bool | None = None
     llm_error: str | None = None
-    if not numbers_grounded:
+    needs_llm_grounding = use_llm and not response.refused and (
+        numbers_grounded or uncertain_facts or uncertain_claims
+    )
+    if not numbers_grounded and not (
+        use_llm and (uncertain_facts or uncertain_claims)
+    ):
         llm_grounded = False
-    elif use_llm and not response.refused:
+    elif needs_llm_grounding:
         context = "\n\n".join(chunk_item.text for chunk_item in retrieved_chunks)
         try:
-            verdict = call_json(
-                "judge_grounded.md",
-                {
-                    "context": context,
-                    "question": case.question,
-                    "answer": response.answer,
-                },
-                GroundedVerdict,
+            verdict = _with_timeout(
+                lambda: call_json(
+                    "judge_grounded.md",
+                    {
+                        "context": context,
+                        "question": case.question,
+                        "answer": response.answer,
+                    },
+                    GroundedVerdict,
+                )
             )
             llm_grounded = verdict.verdict == "supported"
         except Exception as error:
             logger.exception("Groundedness judge call failed for case %s", case.id)
+            if _is_timeout(error):
+                raise TimeoutError("grounding judge timed out") from error
             llm_error = " ".join(str(error).split())
 
-    grounded = numbers_grounded and llm_grounded is not False
+    grounded = (
+        numbers_grounded
+        and llm_grounded is not False
+        and (not uncertain_claims or llm_grounded is True)
+    )
     disagreement = (
         (llm_grounded is not None and llm_grounded != numbers_grounded)
         or (correct and not grounded)
     )
-    passed = correct and grounded and refusal_ok
+    passed = correct and grounded and refusal_ok and citation_ok
     failure_category = (
         None
         if passed
@@ -161,8 +1002,6 @@ def judge_case(
 
     if passed:
         notes = "The answer passed correctness, grounding, and refusal checks."
-        if not citation_ok:
-            notes += " Expected citations were missing."
     elif llm_error is not None:
         notes = f"Groundedness judge failed: {llm_error}"
     else:
@@ -173,6 +1012,12 @@ def judge_case(
             grounded,
             facts_missing,
             citation_ok,
+        )
+        if uncertain_facts:
+            notes += " Matching was uncertain for: " + "; ".join(uncertain_facts)
+    if uncertain_claims:
+        notes += " Deterministic grounding was uncertain for claims: " + "; ".join(
+            uncertain_claims
         )
 
     return JudgedCase(
@@ -223,8 +1068,100 @@ def _failed_judgment(case: EvalCase, error: Exception) -> JudgedCase:
         passed=False,
         disagreement=False,
         failure_category="prompt_defect",
-        notes=f"agent.answer failed: {detail}",
+        notes="timeout" if _is_timeout(error) else f"agent.answer failed: {detail}",
     )
+
+
+def _answer_case(agent: Agent, case: EvalCase) -> AnswerAttempt:
+    started = time.perf_counter()
+    try:
+        response = _with_timeout(
+            lambda question=case.question: agent.answer(question)
+        )
+    except Exception as error:
+        return AnswerAttempt(
+            response=None,
+            error=error,
+            elapsed_seconds=time.perf_counter() - started,
+        )
+    return AnswerAttempt(
+        response=response,
+        elapsed_seconds=time.perf_counter() - started,
+    )
+
+
+def answer_cases(agent: Agent, cases: list[EvalCase]) -> list[AnswerAttempt]:
+    """Generate each answer once so it can be judged under multiple criteria."""
+    return [_answer_case(agent, case) for case in cases]
+
+
+def _judge_answer(
+    agent: Agent,
+    case: EvalCase,
+    attempt: AnswerAttempt,
+    use_llm: bool,
+) -> JudgedCase:
+    if attempt.error is not None:
+        logger.error(
+            "Could not answer case %s: %s",
+            case.id,
+            attempt.error,
+            exc_info=(
+                type(attempt.error),
+                attempt.error,
+                attempt.error.__traceback__,
+            ),
+        )
+        return _failed_judgment(case, attempt.error)
+    if attempt.response is None:
+        return _failed_judgment(
+            case,
+            RuntimeError("answer generation returned no response"),
+        )
+
+    chunk_index = {
+        chunk_item.chunk_id: chunk_item
+        for chunk_item in agent.retriever.chunks
+    }
+    retrieved_chunks = [
+        chunk_index[chunk_id]
+        for chunk_id in attempt.response.retrieved_chunk_ids
+        if chunk_id in chunk_index
+    ]
+    try:
+        return judge_case(
+            case,
+            attempt.response,
+            retrieved_chunks,
+            use_llm=use_llm,
+        )
+    except Exception as error:
+        logger.exception("Could not judge case %s", case.id)
+        return _failed_judgment(case, error)
+
+
+def judge_answers(
+    agent: Agent,
+    cases: list[EvalCase],
+    answers: list[AnswerAttempt],
+    use_llm: bool = True,
+    report_progress: bool = False,
+) -> list[JudgedCase]:
+    """Judge existing answers without invoking the agent again."""
+    if len(cases) != len(answers):
+        raise ValueError("The number of answers must match the number of cases")
+    results: list[JudgedCase] = []
+    for index, (case, attempt) in enumerate(zip(cases, answers), start=1):
+        started = time.perf_counter()
+        result = _judge_answer(agent, case, attempt, use_llm)
+        results.append(result)
+        if report_progress:
+            elapsed = attempt.elapsed_seconds + time.perf_counter() - started
+            print(
+                f"[judge] {index}/{len(cases)} {case.id} "
+                f"passed={result.passed} {elapsed:.1f}s"
+            )
+    return results
 
 
 def judge_all(
@@ -233,25 +1170,17 @@ def judge_all(
     use_llm: bool = True,
 ) -> list[JudgedCase]:
     """Answer and judge every case, recording failures without aborting the run."""
-    chunk_index = {
-        chunk_item.chunk_id: chunk_item
-        for chunk_item in agent.retriever.chunks
-    }
     results: list[JudgedCase] = []
-    for case in cases:
-        try:
-            response = agent.answer(case.question)
-            retrieved_chunks = [
-                chunk_index[chunk_id]
-                for chunk_id in response.retrieved_chunk_ids
-                if chunk_id in chunk_index
-            ]
-            results.append(
-                judge_case(case, response, retrieved_chunks, use_llm=use_llm)
-            )
-        except Exception as error:
-            logger.exception("Could not judge case %s", case.id)
-            results.append(_failed_judgment(case, error))
+    for index, case in enumerate(cases, start=1):
+        started = time.perf_counter()
+        results.append(
+            _judge_answer(agent, case, _answer_case(agent, case), use_llm)
+        )
+        elapsed = time.perf_counter() - started
+        print(
+            f"[judge] {index}/{len(cases)} {case.id} "
+            f"passed={results[-1].passed} {elapsed:.1f}s"
+        )
     return results
 
 

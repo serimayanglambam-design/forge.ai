@@ -9,6 +9,13 @@ from pathlib import Path
 from typing import Any, Callable, TypeVar
 
 from forgeai import evalgen, evalqa, generator, groundability, intake, loader, optimizer
+from forgeai import config
+from forgeai.llm import (
+    BudgetExceeded,
+    ResourceBudget,
+    current_budget,
+    resource_budget_scope,
+)
 from forgeai.report import write_report
 from forgeai.loader import Chunk, Doc
 from forgeai.schemas import (
@@ -83,6 +90,7 @@ def _event(
     status: str,
     seconds: float,
     error: str | None = None,
+    details: dict[str, object] | None = None,
 ) -> dict[str, object]:
     entry: dict[str, object] = {
         "stage": stage,
@@ -92,6 +100,8 @@ def _event(
     }
     if error is not None:
         entry["error"] = error
+    if details:
+        entry.update(details)
     try:
         out_path.mkdir(parents=True, exist_ok=True)
         with (out_path / "events.jsonl").open("a", encoding="utf-8") as event_file:
@@ -99,6 +109,135 @@ def _event(
     except OSError:
         logger.exception("Could not append pipeline event for %s", stage)
     return entry
+
+
+def _uncertain_topics(requirements: Requirements) -> list[str]:
+    topics: list[str] = []
+    for line in requirements.groundability_notes.splitlines():
+        match = re.match(
+            r"\s*Uncertain groundability:\s*(.+?)\.\s+UNCERTAIN:",
+            line,
+            flags=re.IGNORECASE,
+        )
+        if match and match.group(1).strip() not in topics:
+            topics.append(match.group(1).strip())
+    return topics
+
+
+def _human_checkpoint_summary(
+    brief: str,
+    requirements: Requirements,
+    agent: AgentDefinition,
+    eval_cases: list[EvalCase],
+    qa_report: EvalQAReport,
+    out_path: Path,
+    budget: ResourceBudget | None,
+) -> str:
+    category_counts: dict[str, int] = {}
+    for case in eval_cases:
+        category_counts[case.category] = category_counts.get(case.category, 0) + 1
+
+    warnings: list[str] = []
+    if qa_report.target_met is False:
+        warnings.append(
+            f"Minimum target not met ({qa_report.kept}/{qa_report.generated} kept)."
+        )
+    warnings.extend(
+        f"{reason}: {count} case(s) dropped"
+        for reason, count in sorted(qa_report.dropped_by_reason.items())
+        if count
+    )
+    if qa_report.dropped and not qa_report.dropped_by_reason:
+        warnings.append(f"{len(qa_report.dropped)} case(s) were dropped.")
+
+    limits = budget.snapshot().get("limits", {}) if budget is not None else {}
+    if not isinstance(limits, dict):
+        limits = {}
+    tools = ", ".join(agent.tools) if agent.tools else "None"
+    categories = ", ".join(
+        f"{category}: {count}"
+        for category, count in sorted(category_counts.items())
+    ) or "None"
+    unsupported = "\n".join(
+        f"  - {topic}" for topic in requirements.unsupported_topics
+    ) or "  - None recorded."
+    must_answer = "\n".join(
+        f"  - {topic}" for topic in requirements.must_answer_topics
+    ) or "  - None recorded."
+    must_refuse = "\n".join(
+        f"  - {topic}" for topic in requirements.must_refuse_topics
+    ) or "  - None recorded."
+    uncertain = "\n".join(
+        f"  - {topic}" for topic in _uncertain_topics(requirements)
+    ) or "  - None specifically recorded."
+    warnings_text = "\n".join(f"  - {warning}" for warning in warnings) or (
+        "  - None recorded."
+    )
+    return "\n".join(
+        (
+            "Human approval checkpoint",
+            f"User brief:\n{brief.strip() or 'None recorded.'}",
+            f"Must-answer topics:\n{must_answer}",
+            f"Must-refuse topics:\n{must_refuse}",
+            f"Unsupported topics:\n{unsupported}",
+            f"Uncertain topics:\n{uncertain}",
+            "Groundability warnings:\n"
+            f"{requirements.groundability_notes or 'None recorded.'}",
+            f"Selected tools: {tools}",
+            f"Agent definition: {out_path / 'agent_v1.json'}",
+            f"Evaluation cases: {len(eval_cases)}; categories: {categories}",
+            f"Evaluation QA warnings:\n{warnings_text}",
+            "Configured resource budgets: "
+            f"LLM calls={limits.get('max_llm_calls')}, "
+            f"runtime seconds={limits.get('max_runtime_seconds')}, "
+            f"tokens={limits.get('max_tokens')}, "
+            f"request timeout seconds={limits.get('request_timeout_seconds')}",
+            "Checkpoint waiting time counts against the configured runtime budget.",
+        )
+    )
+
+
+def _request_human_approval(summary: str) -> tuple[bool, str | None]:
+    print(summary)
+    for attempt in range(3):
+        try:
+            response = input("Continue to baseline evaluation and optimization? [y/N]: ")
+        except EOFError:
+            return False, "EOF while awaiting approval."
+        except KeyboardInterrupt:
+            return False, "Interrupted while awaiting approval."
+
+        normalized = response.strip().casefold()
+        if normalized in {"y", "yes"}:
+            return True, None
+        if normalized in {"", "n", "no"}:
+            try:
+                reason = input("Optional rejection reason (press Enter to skip): ")
+            except EOFError:
+                return False, "EOF while collecting rejection reason."
+            except KeyboardInterrupt:
+                return False, "Interrupted while collecting rejection reason."
+            return False, reason.strip() or None
+        print("Please answer yes or no; no approval has been recorded.")
+
+    return False, "No valid approval response after three attempts."
+
+
+def _latest_human_checkpoint(out_path: Path) -> dict[str, object] | None:
+    try:
+        lines = (out_path / "events.jsonl").read_text(
+            encoding="utf-8"
+        ).splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("stage") == "human_checkpoint":
+            return event
+    return None
 
 
 def _run_stage(
@@ -113,6 +252,10 @@ def _run_stage(
     try:
         result = operation()
         status = "done"
+    except BudgetExceeded as error:
+        error_message = " ".join(str(error).split()) or repr(error)
+        result = fallback
+        status = "budget_exhausted"
     except Exception as error:
         logger.exception("Pipeline stage failed: %s", stage)
         error_message = " ".join(str(error).split()) or repr(error)
@@ -126,6 +269,21 @@ def _run_stage(
         _event(out_path, stage, status, elapsed, error_message)
     )
     return result
+
+
+def _raise_if_budget_exhausted(stage: str, out_path: Path) -> None:
+    budget = current_budget()
+    if budget is None:
+        return
+    try:
+        budget.check_runtime()
+    except BudgetExceeded:
+        pass
+    if not budget.budget_exhausted:
+        return
+    reason = budget.exhaustion_reason or "resource budget exhausted"
+    _event(out_path, stage, "budget_exhausted", 0.0, reason)
+    raise BudgetExceeded(reason)
 
 
 def _qa_report_with_generation(
@@ -165,6 +323,22 @@ def _write_minimal_report(
     error: Exception,
 ) -> None:
     out_path.mkdir(parents=True, exist_ok=True)
+    resource_usage = {}
+    try:
+        with (out_path / "resource_usage.json").open(
+            "r", encoding="utf-8"
+        ) as resource_file:
+            loaded_usage = json.load(resource_file)
+        if isinstance(loaded_usage, dict):
+            resource_usage = loaded_usage
+    except (OSError, json.JSONDecodeError):
+        pass
+    evaluation_summary = resource_usage.get("evaluation", {})
+    if not isinstance(evaluation_summary, dict):
+        evaluation_summary = {}
+    limits = resource_usage.get("limits", {})
+    if not isinstance(limits, dict):
+        limits = {}
     (out_path / "report.md").write_text(
         "\n".join(
             (
@@ -176,6 +350,27 @@ def _write_minimal_report(
                 "## Honest summary",
                 "The run could not complete its report stage; results are incomplete.",
                 f"Report error: {' '.join(str(error).split())}",
+                "",
+                "## Resource usage",
+                f"Total LLM requests: {resource_usage.get('total_requests', 0)}",
+                f"Successful/failed requests: "
+                f"{resource_usage.get('successful_requests', 0)}/"
+                f"{resource_usage.get('failed_requests', 0)}",
+                f"Retries: {resource_usage.get('retry_count', 0)}",
+                f"Measured/estimated tokens: "
+                f"{resource_usage.get('actual_tokens', 0)}/"
+                f"{resource_usage.get('estimated_tokens', 0)}",
+                f"Runtime seconds: {resource_usage.get('elapsed_seconds', 0)}",
+                f"Configured limits: requests={limits.get('max_llm_calls')}, "
+                f"runtime_seconds={limits.get('max_runtime_seconds')}, "
+                f"tokens={limits.get('max_tokens')}, "
+                f"request_timeout_seconds={limits.get('request_timeout_seconds')}",
+                f"Budget exhausted: {resource_usage.get('budget_exhausted', False)}",
+                f"Early stopping reason: "
+                f"{resource_usage.get('exhaustion_reason') or 'None'}",
+                "Completed/incomplete case evaluations: "
+                f"{evaluation_summary.get('completed_case_evaluations', 0)}/"
+                f"{evaluation_summary.get('incomplete_case_evaluations', 0)}",
                 "",
                 "## Known limitations",
                 "Small models, CPU-only execution, shared agent/judge model, and "
@@ -192,11 +387,13 @@ def _write_minimal_report(
             "pass_rate": None,
             "iterations": [],
             "still_failing_cases": [],
+            "resource_usage": resource_usage or None,
+            "evaluation_counts": evaluation_summary,
         },
     )
 
 
-def run_factory(
+def _run_factory(
     brief: str,
     docs_dir: str,
     out_dir: str,
@@ -204,6 +401,8 @@ def run_factory(
     answers: list[str] | None = None,
     min_cases: int = 20,
     max_iters: int = 3,
+    judge_llm: bool = True,
+    human_checkpoint: bool = False,
 ) -> dict[str, Any]:
     """Run all factory stages, recording failures and always attempting a report."""
     out_path = Path(out_dir)
@@ -223,6 +422,7 @@ def run_factory(
         ([], []),
         stages,
     )
+    _raise_if_budget_exhausted("after document loading", out_path)
 
     requirements_fallback = _fallback_requirements(brief)
 
@@ -247,6 +447,7 @@ def run_factory(
         requirements_fallback,
         stages,
     )
+    _raise_if_budget_exhausted("after intake", out_path)
     _write_json(
         out_path / "requirements_initial.json",
         requirements_initial.model_dump(mode="json"),
@@ -266,6 +467,7 @@ def run_factory(
         requirements_initial,
         stages,
     )
+    _raise_if_budget_exhausted("after groundability", out_path)
     if stages[-1]["status"] == "error":
         requirements = requirements.model_copy(deep=True)
     if not requirements.groundability_notes.strip():
@@ -305,6 +507,7 @@ def run_factory(
         agent_fallback,
         stages,
     )
+    _raise_if_budget_exhausted("after agent generation", out_path)
     _write_json(out_path / "agent_v1.json", agent_v1.model_dump(mode="json"))
 
     empty_qa_report = EvalQAReport(
@@ -351,10 +554,72 @@ def run_factory(
         stages,
     )
     eval_stage_failed = stages[-1]["status"] == "error"
+    budget = current_budget()
+    if budget is not None:
+        budget.set_evaluation_suite(
+            len(eval_cases),
+            complete=stages[-1]["status"] == "done",
+        )
+    _raise_if_budget_exhausted("after evaluation generation", out_path)
     if eval_stage_failed or not (out_path / "evals_raw.json").exists():
         evalgen.save_evals(eval_cases, provenance, out_path)
     if eval_stage_failed or not (out_path / "evals.json").exists():
         evalqa.save_qa(eval_cases, qa_report, out_path)
+
+    checkpoint_record: dict[str, object] | None = None
+    if human_checkpoint:
+        checkpoint_started = time.monotonic()
+        try:
+            approved, rejection_reason = _request_human_approval(
+                _human_checkpoint_summary(
+                    brief,
+                    requirements,
+                    agent_v1,
+                    eval_cases,
+                    qa_report,
+                    out_path,
+                    current_budget(),
+                )
+            )
+        except KeyboardInterrupt:
+            approved, rejection_reason = (
+                False,
+                "Interrupted while awaiting approval.",
+            )
+        waiting_seconds = max(0.0, time.monotonic() - checkpoint_started)
+        budget = current_budget()
+        if budget is not None:
+            budget.check_runtime(raise_if_exhausted=False)
+        checkpoint_record = {
+            "decision": "approved" if approved else "rejected",
+            "decision_timestamp": datetime.now(timezone.utc).isoformat(),
+            "waiting_seconds": round(waiting_seconds, 3),
+            "runtime_budget_behavior": (
+                "Checkpoint waiting time counts against the configured runtime budget."
+            ),
+        }
+        if rejection_reason:
+            checkpoint_record["rejection_reason"] = rejection_reason
+        _event(
+            out_path,
+            "human_checkpoint",
+            str(checkpoint_record["decision"]),
+            waiting_seconds,
+            details=checkpoint_record,
+        )
+        if not approved:
+            return {
+                "out_dir": str(out_path),
+                "report_path": str(out_path / "report.md"),
+                "scorecard_path": str(out_path / "scorecard.json"),
+                "stage_events": stages,
+                "eval_cases_kept": len(eval_cases),
+                "eval_target_met": qa_report.target_met,
+                "optimizer_iterations": 0,
+                "run_status": "stopped_by_human",
+                "human_checkpoint": checkpoint_record,
+            }
+        _raise_if_budget_exhausted("after human checkpoint", out_path)
 
     def run_optimizer_stage() -> tuple[AgentDefinition, list[IterationRecord]]:
         final_definition, records = optimizer.optimize(
@@ -363,6 +628,7 @@ def run_factory(
             docs_dir,
             str(out_path),
             max_iters=max_iters,
+            use_llm_judge=judge_llm,
         )
         _write_json(
             out_path / "agent.json",
@@ -377,6 +643,9 @@ def run_factory(
         (agent_v1, []),
         stages,
     )
+    budget = current_budget()
+    if budget is not None:
+        budget.check_runtime(raise_if_exhausted=False)
     _write_json(out_path / "agent.json", final_agent.model_dump(mode="json"))
 
     def run_report_stage() -> object:
@@ -415,4 +684,155 @@ def run_factory(
         "eval_cases_kept": len(eval_cases),
         "eval_target_met": qa_report.target_met,
         "optimizer_iterations": len(iteration_records),
+        "human_checkpoint": checkpoint_record,
     }
+
+
+def run_factory(
+    brief: str,
+    docs_dir: str,
+    out_dir: str,
+    interactive: bool = False,
+    answers: list[str] | None = None,
+    min_cases: int = 20,
+    max_iters: int = 3,
+    judge_llm: bool = True,
+    max_llm_calls: int | None = None,
+    max_runtime_minutes: float | None = None,
+    max_tokens: int | None = None,
+    request_timeout: float | None = None,
+    human_checkpoint: bool = False,
+) -> dict[str, Any]:
+    """Run the factory under an isolated, shared resource budget."""
+    out_path = Path(out_dir)
+    effective_max_calls = (
+        config.MAX_LLM_CALLS if max_llm_calls is None else max_llm_calls
+    )
+    effective_runtime_minutes = (
+        config.MAX_RUNTIME_MINUTES
+        if max_runtime_minutes is None
+        else max_runtime_minutes
+    )
+    effective_max_tokens = config.MAX_TOKENS if max_tokens is None else max_tokens
+    effective_timeout = (
+        config.REQUEST_TIMEOUT_SECONDS if request_timeout is None else request_timeout
+    )
+    budget = ResourceBudget(
+        max_llm_calls=effective_max_calls,
+        max_runtime_seconds=(
+            effective_runtime_minutes * 60
+            if effective_runtime_minutes is not None
+            else None
+        ),
+        max_tokens=effective_max_tokens,
+        request_timeout_seconds=effective_timeout,
+        event_path=out_path / "events.jsonl",
+    )
+    result: dict[str, Any] | None = None
+    run_error: Exception | None = None
+    try:
+        with resource_budget_scope(budget):
+            result = _run_factory(
+                brief=brief,
+                docs_dir=docs_dir,
+                out_dir=out_dir,
+                interactive=interactive,
+                answers=answers,
+                min_cases=min_cases,
+                max_iters=max_iters,
+                judge_llm=judge_llm,
+                human_checkpoint=human_checkpoint,
+            )
+            budget.check_runtime(raise_if_exhausted=False)
+    except Exception as error:
+        run_error = error
+        logger.exception("Factory run stopped before completion")
+
+    usage = budget.snapshot()
+    out_path.mkdir(parents=True, exist_ok=True)
+    _write_json(out_path / "resource_usage.json", usage)
+    run_status = "completed"
+    evaluation_scores: dict[str, Any] = {}
+    try:
+        with (out_path / "evaluation_scores.json").open(
+            "r", encoding="utf-8"
+        ) as scores_file:
+            parsed_scores = json.load(scores_file)
+        if isinstance(parsed_scores, dict):
+            evaluation_scores = parsed_scores
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    if result is not None and result.get("run_status") == "stopped_by_human":
+        run_status = "stopped_by_human"
+    elif run_error is not None:
+        run_status = "incomplete"
+    elif (
+        evaluation_scores.get("status") == "incomplete"
+        or evaluation_scores.get("optimization_evaluation_complete") is False
+        or (
+            result is not None
+            and any(
+                event.get("status") in {"error", "budget_exhausted"}
+                for event in result.get("stage_events", [])
+                if isinstance(event, dict)
+            )
+        )
+    ):
+        run_status = "incomplete"
+    elif budget.budget_exhausted:
+        run_status = (
+            "completed_with_budget_stop"
+            if evaluation_scores.get("optimization_evaluation_complete") is True
+            else "incomplete"
+        )
+    checkpoint_record = (
+        result.get("human_checkpoint")
+        if isinstance(result, dict)
+        else None
+    )
+    if not isinstance(checkpoint_record, dict):
+        checkpoint_record = _latest_human_checkpoint(out_path)
+    status_record: dict[str, object] = {
+        "status": run_status,
+        "error": (
+            " ".join(str(run_error).split()) if run_error is not None else None
+        ),
+        "early_stopping_reason": budget.exhaustion_reason,
+        "resource_usage": usage,
+    }
+    if checkpoint_record is not None:
+        status_record["human_checkpoint"] = checkpoint_record
+    _write_json(
+        out_path / "run_status.json",
+        status_record,
+    )
+    _event(
+        out_path,
+        "resource_budget",
+        run_status,
+        budget.elapsed_seconds,
+        budget.exhaustion_reason,
+    )
+    try:
+        write_report(out_path)
+    except Exception as error:
+        logger.exception("Could not write final resource-aware report")
+        _write_minimal_report(
+            out_path,
+            brief,
+            run_error or error,
+        )
+    if result is None:
+        result = {
+            "out_dir": str(out_path),
+            "report_path": str(out_path / "report.md"),
+            "scorecard_path": str(out_path / "scorecard.json"),
+            "stage_events": [],
+            "eval_cases_kept": 0,
+            "eval_target_met": False,
+            "optimizer_iterations": 0,
+        }
+    result["run_status"] = run_status
+    result["resource_usage"] = usage
+    return result

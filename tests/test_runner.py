@@ -192,3 +192,88 @@ def test_answer_runs_attached_tool_and_appends_tool_result(
 
     assert len(response.tool_calls) == 1
     assert response.tool_calls[0]["name"] == "current_date"
+
+
+def test_csv_tool_aggregation_is_grounded_and_its_source_can_be_cited(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "observations.csv").write_text(
+        "zone,measurement\nnorth,1.25\nsouth,999\nnorth,2.75\n",
+        encoding="utf-8",
+    )
+    definition = json.loads(AGENT_PATH.read_text(encoding="utf-8"))
+    definition["tools"] = ["csv_lookup"]
+    agent_path = tmp_path / "agent.json"
+    agent_path.write_text(json.dumps(definition), encoding="utf-8")
+    responses: list[dict[str, object]] = [
+        {
+            "message": {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": "csv_lookup",
+                            "arguments": {
+                                "file": "observations.csv",
+                                "column": "measurement",
+                                "operation": "sum",
+                                "filters": [
+                                    {
+                                        "column": "zone",
+                                        "operator": "equals",
+                                        "value": "north",
+                                    }
+                                ],
+                            },
+                        }
+                    }
+                ],
+            }
+        },
+        {
+            "message": {
+                "content": (
+                    "The total is 4 [observations.csv]. "
+                    "Unverified source [invented.csv]."
+                ),
+                "tool_calls": [],
+            }
+        },
+    ]
+    request_count = 0
+
+    def fake_chat(**kwargs: Any) -> dict[str, object]:
+        nonlocal request_count
+        request_count += 1
+        if request_count == 1:
+            tool_function = kwargs["tools"][0]["function"]
+            assert tool_function["name"] == "csv_lookup"
+            assert "filters" in tool_function["parameters"]["properties"]
+            assert "operation" in tool_function["parameters"]["properties"]
+            system_content = kwargs["messages"][0]["content"]
+            assert "whole-dataset aggregations" in system_content
+            assert "Never invent tool results" in system_content
+        else:
+            tool_message = next(
+                item for item in kwargs["messages"] if item.get("role") == "tool"
+            )
+            result = json.loads(tool_message["content"])
+            assert result["source_file"] == "observations.csv"
+            assert result["operation"] == "sum"
+            assert result["result"] == 4
+            assert result["exact_result"] == "4.00"
+            assert result["matching_row_count"] == 2
+        return responses.pop(0)
+
+    monkeypatch.setattr(runner.ollama, "chat", fake_chat)
+    agent = load_agent(str(agent_path), str(docs_dir))
+
+    response = agent.answer("What is the total measurement for north?")
+
+    assert response.sources == ["observations.csv"]
+    assert response.tool_calls[0]["result"]["exact_result"] == "4.00"
+    assert "invented.csv" not in response.sources
+    assert "invented.csv" not in response.answer
