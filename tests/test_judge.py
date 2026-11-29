@@ -453,6 +453,72 @@ def test_expected_facts_reject_wrong_or_unrelated_values(
     assert judge._match_expected_fact(expected_fact, answer) == "mismatch"
 
 
+@pytest.mark.parametrize(
+    ("expected_fact", "answer", "question", "expected_match"),
+    [
+        (
+            "office hours: 9:00 AM to 5:30 PM",
+            "Office hours are 09:00 to 17:30.",
+            "What are the office hours?",
+            "match",
+        ),
+        (
+            "core hours: 10:00 AM–4:00 PM",
+            "Core hours run from 10 AM to 4 PM.",
+            "When are core hours?",
+            "match",
+        ),
+        (
+            "office hours: 9:00 a.m. to 5:30 p.m.",
+            "Office hours are 09:00 to 17:30.",
+            "What are the office hours?",
+            "match",
+        ),
+        (
+            "office hours: 9:00 AM to 5:30 PM",
+            "Office hours are 8:30 AM to 5:30 PM.",
+            "What are the office hours?",
+            "mismatch",
+        ),
+        (
+            "office hours: 9:00 AM to 5:30 PM",
+            "Core hours are 9:00 AM to 5:30 PM.",
+            "What are the office hours?",
+            "uncertain",
+        ),
+    ],
+)
+def test_time_range_expected_facts_preserve_context_and_values(
+    expected_fact: str,
+    answer: str,
+    question: str,
+    expected_match: str,
+) -> None:
+    assert (
+        judge._match_expected_fact(expected_fact, answer, question)
+        == expected_match
+    )
+
+
+def test_time_range_incorrect_values_fail_judge_case() -> None:
+    case = _case(
+        expected_sources=["policy.txt"],
+        expected_key_facts=["office hours: 9:00 AM to 5:30 PM"],
+    ).model_copy(update={"question": "What are the office hours?"})
+    result = judge.judge_case(
+        case,
+        _response(
+            "Office hours are 8:30 AM to 5:30 PM.",
+            sources=["policy.txt"],
+        ),
+        [_chunk("policy.txt", "Office hours are 9:00 AM to 5:30 PM.")],
+        use_llm=False,
+    )
+
+    assert result.facts_missing == ["office hours: 9:00 AM to 5:30 PM"]
+    assert result.passed is False
+
+
 def test_uncertain_fact_uses_llm_without_automatically_passing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

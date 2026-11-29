@@ -1,6 +1,7 @@
 """Generate a generic document-grounded agent definition."""
 
 import logging
+import json
 import re
 
 from forgeai.loader import Doc
@@ -48,6 +49,21 @@ _GENERIC_JUSTIFICATION_WORDS = frozenset(
         "task", "tool", "useful", "user", "users",
     }
 )
+_PROHIBITION_PATTERN = re.compile(
+    r"\b(?:must|should|will|do|does)\s+(?:not|never)\s+"
+    r"(?:answer|handle|support|provide|discuss|cover|respond to)\b|"
+    r"\b(?:must|should|will)\s+(?:refuse|decline)\b|"
+    r"\b(?:refuse|decline)\s+(?:to answer|questions about|requests for)\b",
+    re.IGNORECASE,
+)
+_GENERIC_REFUSAL_TERMS = (
+    "unsupported",
+    "not supported by the",
+    "not covered by the",
+    "not available in the",
+    "outside the stated scope",
+    "outside the assistant's scope",
+)
 
 
 def _is_generic_justification(tool_name: str, justification: str) -> bool:
@@ -82,19 +98,83 @@ def _retrieval_config(docs: list[Doc]) -> RetrievalConfig:
     )
 
 
-def _fallback_system_prompt(requirements: Requirements) -> str:
+def _fallback_system_prompt(
+    requirements: Requirements,
+    source_ids: list[str] | None = None,
+) -> str:
     handled_topics = "; ".join(requirements.must_answer_topics)
     refused_topics = "; ".join(
         requirements.must_refuse_topics + requirements.unsupported_topics
     )
+    available_sources = json.dumps(source_ids or [], ensure_ascii=False)
     return (
         f"You are a document-grounded assistant. Scope: {requirements.scope}\n"
         f"Audience: {requirements.audience}. Tone: {requirements.tone}.\n"
         f"Handle these topics when supported by the supplied passages: "
-        f"{handled_topics}.\n"
-        f"Decline these topics: {refused_topics}.\n"
+        f"{handled_topics or '(none specified)'}.\n"
+        f"Decline only these explicitly refused or unsupported topics: "
+        f"{refused_topics or '(none specified)'}.\n"
         "Use only facts stated in the supplied passages. If the passages do not "
-        "support an answer, say that you cannot answer from the documents."
+        "support an answer, say that you cannot answer from the documents. "
+        f"Available source identifiers: {available_sources}. Cite an identifier "
+        "only when its supplied passage supports the claim; never invent or "
+        "automatically attach a citation."
+    )
+
+
+def _topic_tokens(topic: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"\w+", topic.casefold())
+        if len(token) > 2
+    }
+
+
+def _prompt_conflicts_with_requirements(
+    system_prompt: str,
+    requirements: Requirements,
+) -> bool:
+    allowed_refusals = [
+        topic
+        for topic in requirements.must_refuse_topics + requirements.unsupported_topics
+        if _topic_tokens(topic)
+    ]
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", system_prompt):
+        prohibition = _PROHIBITION_PATTERN.search(sentence)
+        if prohibition is None:
+            continue
+        sentence_tokens = _topic_tokens(sentence)
+        if any(
+            _topic_tokens(topic).issubset(sentence_tokens)
+            for topic in requirements.must_answer_topics
+            if _topic_tokens(topic)
+        ):
+            return True
+        clause = sentence[prohibition.start() :]
+        if any(term in clause.casefold() for term in _GENERIC_REFUSAL_TERMS):
+            continue
+        if not any(
+            _topic_tokens(topic).issubset(sentence_tokens)
+            for topic in allowed_refusals
+        ):
+            return True
+    return False
+
+
+def _authoritative_prompt(
+    system_prompt: str,
+    requirements: Requirements,
+    source_ids: list[str],
+) -> str:
+    return (
+        f"{system_prompt.rstrip()}\n\n"
+        "Authoritative scope: follow the validated requirements above. Answer "
+        "must-answer topics when supplied evidence supports them. Refuse only "
+        "must-refuse topics, unsupported topics, or requests the passages do "
+        "not support. Do not add restrictions or contradict these requirements.\n"
+        f"Available source identifiers: {json.dumps(source_ids, ensure_ascii=False)}. "
+        "Cite only an identifier whose supplied passage supports the claim, "
+        "using [exact_identifier]. Never invent or automatically attach citations."
     )
 
 
@@ -137,9 +217,10 @@ def _fallback_definition(
     docs: list[Doc],
     name: str,
 ) -> AgentDefinition:
+    source_ids = sorted({doc.doc_id for doc in docs})
     return AgentDefinition(
         name=name,
-        system_prompt=_fallback_system_prompt(requirements),
+        system_prompt=_fallback_system_prompt(requirements, source_ids),
         retrieval=_retrieval_config(docs),
         tools=[],
         tool_justification={},
@@ -159,6 +240,7 @@ def generate_agent(
 ) -> AgentDefinition:
     """Generate an agent and enforce deterministic tool and retrieval policies."""
     retrieval = _retrieval_config(docs)
+    source_ids = sorted({doc.doc_id for doc in docs})
     try:
         generated = call_json(
             "generator_system.md",
@@ -170,12 +252,27 @@ def generate_agent(
                 "must_refuse": "\n".join(requirements.must_refuse_topics),
                 "unsupported": "\n".join(requirements.unsupported_topics),
                 "tool_list": _tool_list(),
+                "available_sources": json.dumps(source_ids, ensure_ascii=False),
             },
             GeneratedAgent,
         )
     except Exception:
         logger.exception("Could not generate agent system prompt")
         return _fallback_definition(requirements, docs, name)
+
+    system_prompt = generated.system_prompt
+    if _prompt_conflicts_with_requirements(system_prompt, requirements):
+        logger.warning(
+            "Generated system prompt conflicts with validated requirements; "
+            "using the deterministic requirements-derived prompt"
+        )
+        system_prompt = _fallback_system_prompt(requirements, source_ids)
+    else:
+        system_prompt = _authoritative_prompt(
+            system_prompt,
+            requirements,
+            source_ids,
+        )
 
     guard_text = _tool_guard_text(brief, requirements)
     allowed_tools: list[str] = []
@@ -213,7 +310,7 @@ def generate_agent(
 
     return AgentDefinition(
         name=name,
-        system_prompt=generated.system_prompt,
+        system_prompt=system_prompt,
         retrieval=retrieval,
         tools=allowed_tools,
         tool_justification=justifications,

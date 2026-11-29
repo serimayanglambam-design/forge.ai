@@ -154,6 +154,7 @@ def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
     )
     questions_by_chunk: dict[str, list[str]] = {}
     sampled_answerable_chunks: list[str] = []
+    question_history: list[str] = []
     call_number = 0
 
     def track_avoid(
@@ -166,12 +167,13 @@ def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
         if prompt_file in {"evalgen_answerable.md", "evalgen_ambiguous.md"}:
             chunk_text = str(variables["chunk_text"])
             prior_questions = questions_by_chunk.get(chunk_text, [])
-            expected_avoid = "\n".join(prior_questions) if prior_questions else "(none)"
+            expected_avoid = "\n".join(question_history) if question_history else "(none)"
             assert variables["avoid"] == expected_avoid
             if prompt_file == "evalgen_answerable.md":
                 sampled_answerable_chunks.append(chunk_text)
             question = f"Generated question {call_number}?"
             questions_by_chunk.setdefault(chunk_text, []).append(question)
+            question_history.append(question)
             return GenItems(
                 items=[
                     GenItem(
@@ -189,10 +191,53 @@ def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
 
     monkeypatch.setattr(evalgen, "call_json", track_avoid)
 
-    evalgen.generate_evals([long_doc], requirements=None, n_target=8)
+    evalgen.generate_evals_with_provenance(
+        [long_doc],
+        requirements=None,
+        n_target=5,
+        category_counts={"answerable": 5},
+    )
 
     assert len(sampled_answerable_chunks) == 5
     assert len(set(sampled_answerable_chunks[:3])) == 3
+
+
+def test_generation_avoids_prior_accepted_and_rejected_duplicate_questions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document = Doc(
+        doc_id="long.txt",
+        kind="text",
+        text=" ".join(f"term{index}" for index in range(220)),
+        path="long.txt",
+    )
+    captured: list[str] = []
+
+    def capture_avoid(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[GenItems] | type[OOSItems],
+    ) -> GenItems | OOSItems:
+        if prompt_file == "evalgen_answerable.md":
+            captured.extend(str(variables["avoid"]).splitlines())
+        return _mock_call_json(prompt_file, variables, schema)
+
+    monkeypatch.setattr(evalgen, "call_json", capture_avoid)
+    evalgen.generate_evals_with_provenance(
+        [document],
+        requirements=None,
+        n_target=1,
+        category_counts={"answerable": 1},
+        avoid_questions=[
+            "Previously retained question?",
+            "Previously rejected duplicate pattern?",
+        ],
+    )
+
+    assert captured[:2] == [
+        "Previously retained question?",
+        "Previously rejected duplicate pattern?",
+    ]
 
 
 def test_multidoc_generation_uses_the_most_similar_cross_document_pair(
@@ -310,6 +355,7 @@ def test_generate_until_stops_when_minimum_survives(
         requirements: object,
         n_target: int,
         seed: int,
+        **kwargs: object,
     ) -> tuple[list[EvalCase], dict[str, list[str]]]:
         seeds.append(seed)
         if seed == 10:
@@ -377,6 +423,7 @@ def test_generate_until_returns_target_met_false_at_round_limit(
         requirements: object,
         n_target: int,
         seed: int,
+        **kwargs: object,
     ) -> tuple[list[EvalCase], dict[str, list[str]]]:
         return [_round_case()], {"ans_001": ["explicit detail in source"]}
 
@@ -427,6 +474,7 @@ def test_generate_until_reports_unavailable_multidoc_coverage(
         requirements: object,
         n_target: int,
         seed: int,
+        **kwargs: object,
     ) -> tuple[list[EvalCase], dict[str, list[str]]]:
         cases = [
             _round_case(),
@@ -480,28 +528,33 @@ def test_generate_until_reports_unavailable_multidoc_coverage(
 
     assert len(cases) == 3
     assert report.target_met is True
-    assert report.dropped_by_reason["category_coverage_unmet"] == 1
+    assert report.dropped_by_reason["category_coverage_unavailable"] == 1
     assert "edge_multidoc" in report.dropped[-1].detail
 
 
 def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
     prompt_variables: dict[str, dict[str, str | int]] = {
         "evalgen_answerable.md": {
+            "operation": "generate",
             "n": 1,
             "doc_id": "policy.txt",
             "chunk_text": "The passage text.",
             "avoid": "(none)",
+            "fact_candidates": "[]",
         },
         "evalgen_multidoc.md": {
             "doc_id_a": "a.txt",
             "chunk_a": "Passage A.",
             "doc_id_b": "b.txt",
             "chunk_b": "Passage B.",
+            "avoid": "(none)",
         },
         "evalgen_ambiguous.md": {
+            "operation": "generate",
             "doc_id": "policy.txt",
             "chunk_text": "The passage text.",
             "avoid": "(none)",
+            "fact_candidates": "[]",
         },
         "evalgen_out_of_scope.md": {
             "operation": "generate",
@@ -513,6 +566,7 @@ def test_evalgen_prompts_render_without_unresolved_placeholders() -> None:
             "doc_overview": "Document overview.",
             "n": 3,
             "candidates": "[]",
+            "avoid_questions": "[]",
         },
     }
 

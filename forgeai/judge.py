@@ -22,6 +22,13 @@ FailureCategory = Literal[
     "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
 ]
 _CITATION_PATTERN = re.compile(r"\[[^\]]*\]")
+_TIME_ATOM = r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)?"
+_TIME_RANGE_PATTERN = re.compile(
+    rf"(?<![\w:])({_TIME_ATOM})\s*(?:to|until|through|[–—-])\s*"
+    rf"({_TIME_ATOM})(?![\w])",
+    re.IGNORECASE,
+)
+_TIME_CONTEXT_TOKENS = frozenset({"hour", "minute", "second", "time"})
 _NUMBER_PATTERN = re.compile(
     r"(?<![\w.,])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)"
     r"(?!\w|\.\d|,\d)"
@@ -707,7 +714,114 @@ def _structured_fact(expected_fact: str) -> tuple[str, str] | None:
     return match.group(1).strip(), match.group(2).strip()
 
 
-def _match_expected_fact(expected_fact: str, answer: str) -> FactMatch:
+def _parse_time_atom(value: str, assume_24_hour: bool) -> int | None:
+    match = re.fullmatch(
+        r"\s*(?P<hour>(?:[01]?\d|2[0-3]))"
+        r"(?::(?P<minute>[0-5]\d))?\s*"
+        r"(?P<meridiem>a\.?m\.?|p\.?m\.?)?\s*",
+        value,
+        flags=re.IGNORECASE,
+    )
+    if match is None:
+        return None
+    hour = int(match.group("hour"))
+    minute = int(match.group("minute") or "0")
+    meridiem = (match.group("meridiem") or "").replace(".", "").casefold()
+    if meridiem:
+        if hour < 1 or hour > 12:
+            return None
+        if meridiem == "am":
+            hour = 0 if hour == 12 else hour
+        else:
+            hour = 12 if hour == 12 else hour + 12
+    elif not assume_24_hour and hour <= 12:
+        return None
+    return hour * 60 + minute
+
+
+def _time_ranges(text: str) -> list[tuple[tuple[int, int], str]]:
+    ranges: list[tuple[tuple[int, int], str]] = []
+    for match in _TIME_RANGE_PATTERN.finditer(text):
+        start_text, end_text = match.groups()
+        start_meridiem = re.search(r"[ap]\.?m\.?", start_text, re.IGNORECASE)
+        end_meridiem = re.search(r"[ap]\.?m\.?", end_text, re.IGNORECASE)
+        start_hour = int(re.match(r"\s*(\d{1,2})", start_text).group(1))
+        end_hour = int(re.match(r"\s*(\d{1,2})", end_text).group(1))
+        assume_24_hour = (
+            not start_meridiem
+            and not end_meridiem
+            and (start_hour > 12 or end_hour > 12)
+        )
+        start = _parse_time_atom(start_text, assume_24_hour)
+        end = _parse_time_atom(end_text, assume_24_hour)
+        if start is not None and end is not None:
+            ranges.append(((start, end), match.group()))
+    return ranges
+
+
+def _time_context_tokens(text: str) -> set[str]:
+    without_ranges = _TIME_RANGE_PATTERN.sub(" ", text)
+    return {
+        token
+        for token in _tokens(without_ranges)
+        if token not in _STOPWORDS
+        and token not in _TIME_CONTEXT_TOKENS
+        and token not in {"am", "pm", "standard"}
+    }
+
+
+def _match_time_range(
+    expected_fact: str,
+    answer: str,
+    question: str,
+) -> FactMatch | None:
+    expected_ranges = _time_ranges(expected_fact)
+    if not expected_ranges:
+        return None
+    expected_context = _time_context_tokens(expected_fact)
+    query_context = _time_context_tokens(question)
+    split_safe_answer = re.sub(
+        r"\b([ap])\.m\.",
+        r"\1m",
+        answer,
+        flags=re.IGNORECASE,
+    )
+    answer_ranges = [
+        (statement, time_range)
+        for statement in _split_statements(split_safe_answer)
+        for time_range, _ in _time_ranges(statement)
+    ]
+    if not answer_ranges:
+        return "mismatch"
+
+    for expected_range, _ in expected_ranges:
+        context_matched = False
+        for statement, answer_range in answer_ranges:
+            statement_context = _time_context_tokens(statement)
+            if expected_context:
+                context_ok = expected_context.issubset(statement_context)
+            elif query_context:
+                context_ok = bool(query_context.intersection(statement_context))
+            else:
+                context_ok = True
+            if not context_ok:
+                continue
+            context_matched = True
+            if expected_range == answer_range:
+                break
+        else:
+            return "mismatch" if context_matched else "uncertain"
+    return "match"
+
+
+def _match_expected_fact(
+    expected_fact: str,
+    answer: str,
+    question: str = "",
+) -> FactMatch:
+    time_match = _match_time_range(expected_fact, answer, question)
+    if time_match is not None:
+        return time_match
     structured = _structured_fact(expected_fact)
     if structured is not None:
         field, value_text = structured
@@ -897,7 +1011,7 @@ def judge_case(
 ) -> JudgedCase:
     """Evaluate one response, applying deterministic checks before the LLM judge."""
     fact_matches = {
-        fact: _match_expected_fact(fact, response.answer)
+        fact: _match_expected_fact(fact, response.answer, case.question)
         for fact in case.expected_key_facts
         if _normalize(fact)
     }

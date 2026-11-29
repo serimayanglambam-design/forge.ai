@@ -141,11 +141,17 @@ def _install_checkpoint_stages(
         )
 
     monkeypatch.setattr(evalgen, "generate_until", fake_generate_until)
-    monkeypatch.setattr(
-        evalqa,
-        "qa_filter",
-        lambda cases, provenance, chunks: (cases, filtered_report),
-    )
+
+    def fake_qa_filter(
+        cases: list[EvalCase],
+        provenance: dict[str, list[str]],
+        chunks: list[Any],
+    ) -> tuple[list[EvalCase], EvalQAReport]:
+        if stage_calls is not None:
+            stage_calls["qa_filter"] = stage_calls.get("qa_filter", 0) + 1
+        return cases, filtered_report
+
+    monkeypatch.setattr(evalqa, "qa_filter", fake_qa_filter)
 
     def fake_optimize(*args: Any, **kwargs: Any) -> tuple[AgentDefinition, list[Any]]:
         optimizer_calls.append(True)
@@ -217,8 +223,10 @@ def test_run_factory_writes_events_and_reports_when_a_stage_fails(
         out_dir: str,
         max_iters: int,
         use_llm_judge: bool,
+        requirements: Requirements | None = None,
     ) -> tuple[AgentDefinition, list[Any]]:
         assert use_llm_judge is True
+        assert requirements is not None
         return definition, []
 
     monkeypatch.setattr(optimizer, "optimize", fake_optimize)

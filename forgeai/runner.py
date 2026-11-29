@@ -104,6 +104,9 @@ class Agent:
     def _system_prompt(self) -> str:
         contract = self.definition.output_contract
         attached_tool_names = {tool.name for tool in self.tools}
+        available_sources = sorted(
+            {chunk_item.doc_id for chunk_item in self.retriever.chunks}
+        )
         instructions = [
             "Follow the output contract exactly.",
         ]
@@ -138,6 +141,13 @@ class Agent:
             instructions.append(
                 "Cite sources exactly like [filename.ext], for example "
                 "[policy.pdf]. Do not write 'doc_id:' inside the brackets."
+            )
+            instructions.append(
+                "Available source identifiers: "
+                f"{json.dumps(available_sources, ensure_ascii=False)}. "
+                "Cite only an exact identifier from this list when its supplied "
+                "passage supports the claim. Never invent or automatically "
+                "attach a source; omit a citation rather than cite unrelated evidence."
             )
         instructions.append(
             "If neither the supplied documents nor successful tool results "

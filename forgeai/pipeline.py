@@ -286,37 +286,6 @@ def _raise_if_budget_exhausted(stage: str, out_path: Path) -> None:
     raise BudgetExceeded(reason)
 
 
-def _qa_report_with_generation(
-    generated_report: EvalQAReport,
-    filtered_report: EvalQAReport,
-    kept_count: int,
-    min_cases: int,
-) -> EvalQAReport:
-    dropped = list(generated_report.dropped)
-    known_drops = {(case.case_id, case.reason) for case in dropped}
-    for case in filtered_report.dropped:
-        key = (case.case_id, case.reason)
-        if key not in known_drops:
-            dropped.append(case)
-            known_drops.add(key)
-
-    dropped_by_reason = dict(generated_report.dropped_by_reason)
-    for reason, count in filtered_report.dropped_by_reason.items():
-        additional = count - generated_report.dropped_by_reason.get(reason, 0)
-        if additional > 0:
-            dropped_by_reason[reason] = dropped_by_reason.get(reason, 0) + additional
-
-    return generated_report.model_copy(
-        update={
-            "kept": kept_count,
-            "dropped": dropped,
-            "kept_by_category": filtered_report.kept_by_category,
-            "dropped_by_reason": dropped_by_reason,
-            "target_met": kept_count >= min_cases,
-        }
-    )
-
-
 def _write_minimal_report(
     out_path: Path,
     brief: str,
@@ -531,20 +500,8 @@ def _run_factory(
             min_kept=min_cases,
         )
         evalgen.save_evals(generated_cases, provenance, out_path)
-        qa_chunks = loader.chunk_all(docs, size=700, overlap=0)
-        kept_cases, filtered_report = evalqa.qa_filter(
-            generated_cases,
-            provenance,
-            qa_chunks,
-        )
-        final_report = _qa_report_with_generation(
-            generated_report,
-            filtered_report,
-            len(kept_cases),
-            min_cases,
-        )
-        evalqa.save_qa(kept_cases, final_report, out_path)
-        return kept_cases, provenance, final_report
+        evalqa.save_qa(generated_cases, generated_report, out_path)
+        return generated_cases, provenance, generated_report
 
     eval_cases, provenance, qa_report = _run_stage(
         out_path,
@@ -629,6 +586,7 @@ def _run_factory(
             str(out_path),
             max_iters=max_iters,
             use_llm_judge=judge_llm,
+            requirements=requirements,
         )
         _write_json(
             out_path / "agent.json",

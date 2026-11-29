@@ -7,7 +7,7 @@ from pathlib import Path
 
 import forgeai.evalqa as evalqa
 from forgeai.loader import Doc, Chunk, chunk, chunk_all
-from forgeai.llm import call_json
+from forgeai.llm import BudgetExceeded, call_json
 from forgeai.retrieval import Retriever
 from forgeai.schemas import (
     DroppedCase,
@@ -27,6 +27,8 @@ _PROMPT_ANSWERABLE = "evalgen_answerable.md"
 _PROMPT_MULTIDOC = "evalgen_multidoc.md"
 _PROMPT_AMBIGUOUS = "evalgen_ambiguous.md"
 _PROMPT_OUT_OF_SCOPE = "evalgen_out_of_scope.md"
+_MAX_CANDIDATES_PER_GENERATION = 160
+_MAX_GENERATION_ROUNDS = 4
 
 
 def _allocate_counts(n_target: int, available_doc_count: int) -> dict[str, int]:
@@ -70,6 +72,58 @@ def _allocate_counts(n_target: int, available_doc_count: int) -> dict[str, int]:
     return counts
 
 
+def _coverage_targets(
+    min_kept: int,
+    available_doc_count: int,
+) -> dict[str, int]:
+    if min_kept == 0:
+        return {
+            "answerable": 0,
+            "multidoc": 0,
+            "ambiguous": 0,
+            "out_of_scope": 0,
+        }
+    feasible = ["out_of_scope"]
+    if available_doc_count:
+        feasible.extend(("answerable", "ambiguous"))
+    if available_doc_count > 1:
+        feasible.append("multidoc")
+
+    target_total = max(min_kept, len(feasible))
+    targets = _allocate_counts(target_total, available_doc_count)
+    for category in feasible:
+        if targets[category] > 0:
+            continue
+        donors = sorted(
+            (name for name in feasible if targets[name] > 1),
+            key=lambda name: (targets[name], name != "answerable"),
+            reverse=True,
+        )
+        if donors:
+            targets[donors[0]] -= 1
+            targets[category] = 1
+    return targets
+
+
+def _bounded_counts(counts: dict[str, int]) -> dict[str, int]:
+    total = sum(counts.values())
+    if total <= _MAX_CANDIDATES_PER_GENERATION:
+        return counts
+    scaled = {
+        category: count * _MAX_CANDIDATES_PER_GENERATION / total
+        for category, count in counts.items()
+    }
+    bounded = {category: int(value) for category, value in scaled.items()}
+    remainder = _MAX_CANDIDATES_PER_GENERATION - sum(bounded.values())
+    order = sorted(
+        counts,
+        key=lambda category: (-(scaled[category] - bounded[category]), category),
+    )
+    for category in order[:remainder]:
+        bounded[category] += 1
+    return bounded
+
+
 def _rank_multidoc_pairs(
     chunks_by_doc: list[tuple[str, list[Chunk]]],
 ) -> list[tuple[Chunk, Chunk]]:
@@ -107,10 +161,20 @@ def generate_evals_with_provenance(
     requirements: Requirements | None,
     n_target: int = 35,
     seed: int = 0,
+    *,
+    category_counts: dict[str, int] | None = None,
+    avoid_questions: list[str] | None = None,
 ) -> tuple[list[EvalCase], dict[str, list[str]]]:
     """Generate evaluation cases and map each case to its source chunk texts."""
     if n_target < 0:
         raise ValueError("n_target must be non-negative")
+    if n_target > _MAX_CANDIDATES_PER_GENERATION:
+        logger.warning(
+            "Capping evaluation generation request from %d to %d cases",
+            n_target,
+            _MAX_CANDIDATES_PER_GENERATION,
+        )
+        n_target = _MAX_CANDIDATES_PER_GENERATION
 
     rng = random.Random(seed)
     chunks_by_doc: list[tuple[str, list[Chunk]]] = []
@@ -123,7 +187,28 @@ def generate_evals_with_provenance(
         if eligible_chunks:
             chunks_by_doc.append((doc.doc_id, eligible_chunks))
 
-    counts = _allocate_counts(n_target, len(chunks_by_doc))
+    if category_counts is None:
+        counts = _allocate_counts(n_target, len(chunks_by_doc))
+    else:
+        valid_categories = (
+            "answerable",
+            "multidoc",
+            "ambiguous",
+            "out_of_scope",
+        )
+        unknown_categories = set(category_counts) - set(valid_categories)
+        if unknown_categories:
+            raise ValueError(
+                f"Unknown evaluation categories: {sorted(unknown_categories)}"
+            )
+        if any(count < 0 for count in category_counts.values()):
+            raise ValueError("Category counts must be non-negative")
+        if sum(category_counts.values()) > _MAX_CANDIDATES_PER_GENERATION:
+            raise ValueError("Category counts exceed the bounded generation limit")
+        counts = {
+            category: category_counts.get(category, 0)
+            for category in valid_categories
+        }
     cases: list[EvalCase] = []
     provenance: dict[str, list[str]] = {}
     id_counts = {"ans": 0, "multi": 0, "amb": 0, "oos": 0}
@@ -133,6 +218,7 @@ def generate_evals_with_provenance(
         for chunk_item in doc_chunks
     }
     questions_by_chunk: dict[tuple[str, str, str], list[str]] = {}
+    question_history = list(dict.fromkeys(avoid_questions or []))
     total_calls = 0
     failed_calls = 0
     first_error: str | None = None
@@ -157,8 +243,12 @@ def generate_evals_with_provenance(
         return selected
 
     def avoid_for(doc_id: str, chunk_item: Chunk) -> str:
-        questions = questions_by_chunk.get(chunk_key(doc_id, chunk_item), [])
-        return "\n".join(questions) if questions else "(none)"
+        questions = [
+            *question_history,
+            *questions_by_chunk.get(chunk_key(doc_id, chunk_item), []),
+        ]
+        unique_questions = list(dict.fromkeys(questions))
+        return "\n".join(unique_questions) if unique_questions else "(none)"
 
     def generate(
         prompt_file: str,
@@ -172,6 +262,8 @@ def generate_evals_with_provenance(
             if not result.items:
                 raise ValueError(f"{prompt_file} returned no items")
             return result
+        except BudgetExceeded:
+            raise
         except Exception as error:
             failed_calls += 1
             if first_error is None:
@@ -207,6 +299,7 @@ def generate_evals_with_provenance(
             questions_by_chunk.setdefault(
                 chunk_key(doc_id, source_chunk), []
             ).append(item.question)
+        question_history.append(item.question)
 
     if chunks_by_doc:
         doc_order = list(range(len(chunks_by_doc)))
@@ -241,10 +334,12 @@ def generate_evals_with_provenance(
             generated = generate(
                 _PROMPT_ANSWERABLE,
                 {
+                    "operation": "generate",
                     "n": 1,
                     "doc_id": doc_id,
                     "chunk_text": chunk_item.text,
                     "avoid": avoid_for(doc_id, chunk_item),
+                    "fact_candidates": "[]",
                 },
                 GenItems,
             )
@@ -276,6 +371,7 @@ def generate_evals_with_provenance(
                         "chunk_a": chunk_a.text,
                         "doc_id_b": doc_id_b,
                         "chunk_b": chunk_b.text,
+                        "avoid": "\n".join(question_history) or "(none)",
                     },
                     GenItems,
                 )
@@ -308,9 +404,11 @@ def generate_evals_with_provenance(
             generated = generate(
                 _PROMPT_AMBIGUOUS,
                 {
+                    "operation": "generate",
                     "doc_id": doc_id,
                     "chunk_text": chunk_item.text,
                     "avoid": avoid_for(doc_id, chunk_item),
+                    "fact_candidates": "[]",
                 },
                 GenItems,
             )
@@ -350,6 +448,10 @@ def generate_evals_with_provenance(
                 "doc_overview": doc_overview,
                 "n": counts["out_of_scope"],
                 "candidates": "[]",
+                "avoid_questions": json.dumps(
+                    question_history,
+                    ensure_ascii=False,
+                ),
             },
             OOSItems,
         )
@@ -401,6 +503,7 @@ def generate_until(
         raise ValueError("min_kept must be non-negative")
     if max_rounds < 0:
         raise ValueError("max_rounds must be non-negative")
+    max_rounds = min(max_rounds, _MAX_GENERATION_ROUNDS)
 
     all_chunks = chunk_all(docs, size=700, overlap=0)
     combined_cases: list[EvalCase] = []
@@ -424,15 +527,54 @@ def generate_until(
         categories = {case.category for case in cases}
         return feasible_categories.issubset(categories)
 
+    category_targets = _coverage_targets(min_kept, len(available_doc_ids))
+    fact_validation_cache: dict[tuple[str, str], evalqa.ExpectedFactFinding] = {}
+
     for round_index in range(max_rounds if min_kept else 0):
+        kept_counts = {
+            "answerable": sum(case.category == "answerable" for case in kept_cases),
+            "multidoc": sum(case.category == "edge_multidoc" for case in kept_cases),
+            "ambiguous": sum(case.category == "edge_ambiguous" for case in kept_cases),
+            "out_of_scope": sum(case.category == "out_of_scope" for case in kept_cases),
+        }
+        category_deficits = {
+            category: max(0, target - kept_counts[category])
+            for category, target in category_targets.items()
+        }
+        category_deficits = _bounded_counts(category_deficits)
+        if not any(category_deficits.values()) and len(kept_cases) >= min_kept:
+            break
+        if not any(category_deficits.values()):
+            category_deficits["answerable"] = max(
+                0,
+                min_kept - len(kept_cases),
+            )
+        avoid_questions = [
+            case.question for case in kept_cases
+        ]
+        duplicate_ids = {
+            drop.case_id
+            for drop in report.dropped
+            if drop.reason == "duplicate"
+        } if rounds_used else set()
+        avoid_questions.extend(
+            case.question
+            for case in combined_cases
+            if case.id in duplicate_ids
+        )
+        avoid_questions = list(dict.fromkeys(avoid_questions))
         rounds_used = round_index + 1
         try:
             round_cases, round_provenance = generate_evals_with_provenance(
                 docs,
                 requirements,
-                n_target=min_kept,
+                n_target=sum(category_deficits.values()),
                 seed=seed + round_index,
+                category_counts=category_deficits,
+                avoid_questions=avoid_questions,
             )
+        except BudgetExceeded:
+            raise
         except Exception:
             logger.exception("Evaluation generation round %d failed", rounds_used)
             round_cases, round_provenance = [], {}
@@ -449,6 +591,7 @@ def generate_until(
             requirements=requirements,
             require_oos_validation=True,
             validation_cache=validation_cache,
+            fact_validation_cache=fact_validation_cache,
         )
         if (
             len(kept_cases) >= min_kept
@@ -466,17 +609,32 @@ def generate_until(
             validation_cache=validation_cache,
         )
 
-    missing_categories = {
+    all_categories = {
         "answerable",
         "out_of_scope",
         "edge_ambiguous",
         "edge_multidoc",
-    } - {case.category for case in kept_cases}
-    if missing_categories:
-        coverage_detail = (
-            "Required evaluation category coverage was not met; missing: "
-            + ", ".join(sorted(missing_categories))
-            + "."
+    }
+    kept_categories = {case.category for case in kept_cases}
+    missing_categories = feasible_categories - kept_categories
+    unavailable_categories = all_categories - feasible_categories
+    if missing_categories or unavailable_categories:
+        details: list[str] = []
+        if missing_categories:
+            details.append(
+                "missing feasible categories: "
+                + ", ".join(sorted(missing_categories))
+            )
+        if unavailable_categories:
+            details.append(
+                "unavailable from this document set: "
+                + ", ".join(sorted(unavailable_categories))
+            )
+        coverage_detail = "Evaluation category coverage: " + "; ".join(details) + "."
+        coverage_reason = (
+            "category_coverage_unmet"
+            if missing_categories
+            else "category_coverage_unavailable"
         )
         report = report.model_copy(
             update={
@@ -484,19 +642,14 @@ def generate_until(
                     *report.dropped,
                     DroppedCase(
                         case_id="category_coverage",
-                        reason="category_coverage_unmet",
+                        reason=coverage_reason,
                         detail=coverage_detail,
                     ),
                 ],
                 "dropped_by_reason": {
                     **report.dropped_by_reason,
-                    "category_coverage_unmet": (
-                        report.dropped_by_reason.get(
-                            "category_coverage_unmet",
-                            0,
-                        )
-                        + 1
-                    ),
+                    coverage_reason: report.dropped_by_reason.get(coverage_reason, 0)
+                    + 1,
                 },
             }
         )
@@ -504,7 +657,10 @@ def generate_until(
     report = report.model_copy(
         update={
             "rounds_used": rounds_used,
-            "target_met": len(kept_cases) >= min_kept,
+            "target_met": (
+                len(kept_cases) >= min_kept
+                and category_coverage_complete(kept_cases)
+            ),
         }
     )
     kept_ids = {case.id for case in kept_cases}

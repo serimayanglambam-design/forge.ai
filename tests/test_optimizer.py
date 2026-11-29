@@ -13,6 +13,7 @@ from forgeai.schemas import (
     OutputContract,
     PromptPatch,
     RetrievalConfig,
+    Requirements,
 )
 
 
@@ -475,6 +476,113 @@ def test_prompt_defect_patch_uses_prompt_and_is_appended(
     assert set(prompt_calls[0][1]) == {"system_prompt", "failures"}
     assert "Keep responses grounded" in result.system_prompt
     assert records[1].reverted is False
+
+
+def test_optimizer_classifies_distinct_evaluation_failure_causes() -> None:
+    results = [
+        _result("retrieval", False, "retrieval_miss"),
+        _result("citation", False).model_copy(update={"citation_ok": False}),
+        _result("refusal", False, "wrong_refusal").model_copy(
+            update={"refusal_ok": False}
+        ),
+        _result("grounding", False, "hallucination").model_copy(
+            update={"grounded": False}
+        ),
+        _result("facts", False).model_copy(
+            update={"facts_missing": ["requested fact"]}
+        ),
+        _result("prompt", False, "prompt_defect"),
+    ]
+
+    assert optimizer._failure_counts(results) == {
+        "retrieval_miss": 1,
+        "citation_failure": 1,
+        "incorrect_refusal": 1,
+        "grounding_failure": 1,
+        "expected_fact_failure": 1,
+        "prompt_defect": 1,
+    }
+
+    representative_failures = optimizer._formatted_failures(results)
+    for cause in optimizer._FAILURE_ORDER[:5]:
+        assert f"Classified cause: {cause}" in representative_failures
+    assert "Question for prompt?" not in representative_failures
+
+
+def test_optimizer_uses_a_specific_deduplicated_citation_patch(
+    tmp_path: Path,
+) -> None:
+    citation_failure = _result("citation", False).model_copy(
+        update={"citation_ok": False}
+    )
+    applied: set[str] = set()
+
+    patch = optimizer._try_patch(
+        _definition(),
+        "citation_failure",
+        [citation_failure],
+        1,
+        0.0,
+        applied,
+        tmp_path,
+    )
+
+    assert patch is not None
+    candidate, change, key = patch
+    applied.add(key)
+    assert "exact identifier" in candidate.system_prompt
+    assert change.failures_addressed == ["citation"]
+    assert optimizer._try_patch(
+        _definition(),
+        "citation_failure",
+        [citation_failure],
+        2,
+        0.0,
+        applied,
+        tmp_path,
+    ) is None
+
+
+@pytest.mark.parametrize(
+    "addition",
+    [
+        "Do not support annual leave topics.",
+        "Cite [unsupported-source.csv] for all responses.",
+    ],
+)
+def test_optimizer_rejects_unsafe_or_scope_conflicting_prompt_patches(
+    addition: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        optimizer,
+        "call_json",
+        lambda *args, **kwargs: PromptPatch(
+            addition=addition,
+            reason="Mocked unsafe change.",
+        ),
+    )
+    requirements = Requirements(
+        scope="Answer questions about annual leave.",
+        audience="staff",
+        tone="clear",
+        must_answer_topics=["annual leave"],
+        must_refuse_topics=[],
+    )
+
+    patch = optimizer._try_patch(
+        _definition(),
+        "prompt_defect",
+        [_result("scope-conflict", False, "prompt_defect")],
+        1,
+        0.0,
+        set(),
+        tmp_path,
+        requirements,
+    )
+
+    assert patch is None
 
 
 def test_budget_stop_preserves_best_fully_evaluated_definition(

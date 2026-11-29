@@ -4,6 +4,7 @@ Below is ONE passage. Write 1 question about its topic that a real user might ph
 
 Rules:
 - "expected_key_facts": 1 to 3 short facts copied EXACTLY from the passage, each under 8 words.
+- Every expected fact must be necessary to answer the question; do not add related background facts.
 - Do not copy phrases from the passage into the question.
 
 Passage (source: {{doc_id}}):

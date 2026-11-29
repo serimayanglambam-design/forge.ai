@@ -410,6 +410,117 @@ def test_oos_validation_batches_and_reuses_cached_results(
     assert set(cache) == {case.id for case in cases}
 
 
+def test_missing_or_duplicate_scope_verdicts_get_a_bounded_smaller_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call_sizes: list[int] = []
+    requirements = _requirements()
+    cases = [
+        _case(
+            "first",
+            "How can I renew my passport?",
+            [],
+            category="out_of_scope",
+        ),
+        _case(
+            "second",
+            "How do I apply for a fishing permit?",
+            [],
+            category="out_of_scope",
+        ),
+    ]
+
+    def validator(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[evalqa.OOSValidationResult],
+    ) -> evalqa.OOSValidationResult:
+        candidates = json.loads(str(variables["candidates"]))
+        call_sizes.append(len(candidates))
+        if len(call_sizes) == 1:
+            case_id = str(candidates[0]["case_id"])
+            finding = evalqa.OOSValidationFinding(
+                case_id=case_id,
+                classification="genuinely_out_of_scope",
+                reason="The subject is unrelated to the requirements.",
+                scope_evidence="scope[0]",
+            )
+            return evalqa.OOSValidationResult(items=[finding, finding])
+        return evalqa.OOSValidationResult(
+            items=[
+                evalqa.OOSValidationFinding(
+                    case_id=str(candidate["case_id"]),
+                    classification="genuinely_out_of_scope",
+                    reason="The subject is unrelated to the requirements.",
+                    scope_evidence="scope[0]",
+                )
+                for candidate in candidates
+            ]
+        )
+
+    monkeypatch.setattr(evalqa, "call_json", validator)
+    cache: dict[str, evalqa.OOSValidationFinding] = {}
+    evalqa._validate_oos_cases(cases, requirements, [], None, cache)
+
+    assert call_sizes == [2, 2]
+    assert set(cache) == {"first", "second"}
+    assert all(
+        finding.classification == "genuinely_out_of_scope"
+        for finding in cache.values()
+    )
+
+
+def test_structured_requirement_reference_is_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    case = _case(
+        "unrelated",
+        "How can I renew an expired passport?",
+        [],
+        category="out_of_scope",
+    )
+    _install_oos_validator(
+        monkeypatch,
+        "genuinely_out_of_scope",
+        "must_answer_topics[0]",
+    )
+
+    kept, report = qa_filter(
+        [case],
+        {"unrelated": []},
+        [],
+        requirements=_requirements(),
+    )
+
+    assert kept == [case]
+    assert report.dropped == []
+
+
+def test_expected_fact_about_unrequested_time_is_dropped_deterministically(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = "The application review period is 30 days."
+    case = _case(
+        "irrelevant_time",
+        "What is the application fee?",
+        ["30 days"],
+    )
+
+    def unexpected_call(*args: object, **kwargs: object) -> object:
+        raise AssertionError("Mismatched dimensions must not require LLM validation")
+
+    monkeypatch.setattr(evalqa, "call_json", unexpected_call)
+    kept, report = qa_filter(
+        [case],
+        {"irrelevant_time": [source]},
+        [_chunk(source)],
+    )
+
+    assert kept == []
+    assert report.dropped[0].reason == "irrelevant_expected_fact"
+    assert "30 days" in report.dropped[0].detail
+
+
 def test_filter_output_is_deterministic() -> None:
     source = "Employees receive 20 paid days of annual leave each year."
     cases = [

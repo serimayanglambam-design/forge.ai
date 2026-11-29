@@ -238,6 +238,39 @@ def test_generator_drops_tools_with_generic_justifications(
     assert "generic or missing" in result.tool_justification["dropped:calculator"]
 
 
+def test_generator_replaces_prompts_that_contradict_validated_requirements(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, object],
+        schema: type[Any],
+    ) -> GeneratedAgent:
+        return GeneratedAgent(
+            system_prompt="You must not answer employee requests.",
+            tools=[],
+            tool_justification={},
+        )
+
+    monkeypatch.setattr(generator, "call_json", fake_call_json)
+    requirements = _requirements(
+        scope="Answer questions about employee requests.",
+        must_answer_topics=["employee requests"],
+    )
+    result = generator.generate_agent(
+        requirements,
+        [_doc("records.txt")],
+        name="employee_records",
+    )
+
+    assert "must not answer" not in result.system_prompt.casefold()
+    assert "employee requests" in result.system_prompt.casefold()
+    assert '"records.txt"' in result.system_prompt
+    assert "never invent or automatically attach a citation" in (
+        result.system_prompt.casefold()
+    )
+
+
 def test_groundability_keeps_unsupported_topics_separate_from_refusals(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

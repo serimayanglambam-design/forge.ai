@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import tempfile
 from collections import Counter
 from datetime import datetime, timezone
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from forgeai.judge import answer_cases, judge_answers, score
+from forgeai.generator import _prompt_conflicts_with_requirements
 from forgeai.llm import BudgetExceeded, call_json, current_budget
 from forgeai.runner import Agent, load_agent
 from forgeai.schemas import (
@@ -18,14 +20,17 @@ from forgeai.schemas import (
     IterationRecord,
     JudgedCase,
     PromptPatch,
+    Requirements,
 )
 
 logger = logging.getLogger(__name__)
 
 _FAILURE_ORDER = (
     "retrieval_miss",
-    "hallucination",
-    "wrong_refusal",
+    "citation_failure",
+    "incorrect_refusal",
+    "grounding_failure",
+    "expected_fact_failure",
     "prompt_defect",
 )
 _GROUNDING_RULE = (
@@ -35,6 +40,19 @@ _GROUNDING_RULE = (
 _REFUSAL_RULE = (
     "If the passages contain the answer, answer it. Only use the refusal phrase "
     "when the passages do not contain the information."
+)
+_CITATION_RULE = (
+    "Cite only the exact identifier of a supplied passage that supports the "
+    "claim, and never invent or attach an unrelated source."
+)
+_EXPECTED_FACT_RULE = (
+    "Answer each requested part directly and include the supported values, "
+    "entities, and units needed to resolve it."
+)
+_UNSAFE_PATCH_PATTERN = re.compile(
+    r"\[[^\]]+\]|\b(?:must not|should not|will not|never|refuse|decline|"
+    r"prohibited|do not|don't)\b",
+    re.IGNORECASE,
 )
 
 
@@ -95,11 +113,33 @@ def _build_agent(definition: AgentDefinition, docs_dir: str) -> Agent:
         return load_agent(str(definition_path), docs_dir)
 
 
+def _failure_cause(result: JudgedCase) -> str:
+    if not result.retrieval_ok or result.failure_category == "retrieval_miss":
+        return "retrieval_miss"
+    if not result.citation_ok:
+        return "citation_failure"
+    if (
+        not result.refusal_ok
+        or result.failure_category == "wrong_refusal"
+    ):
+        return "incorrect_refusal"
+    if (
+        not result.numbers_grounded
+        or result.llm_grounded is False
+        or not result.grounded
+        or result.failure_category == "hallucination"
+    ):
+        return "grounding_failure"
+    if result.facts_missing:
+        return "expected_fact_failure"
+    return "prompt_defect"
+
+
 def _failure_counts(results: list[JudgedCase]) -> dict[str, int]:
     counts = Counter(
-        result.failure_category
+        _failure_cause(result)
         for result in results
-        if not result.passed and result.failure_category is not None
+        if not result.passed
     )
     return {
         category: counts[category]
@@ -113,17 +153,35 @@ def _failed_case_ids(results: list[JudgedCase]) -> list[str]:
 
 
 def _formatted_failures(results: list[JudgedCase]) -> str:
-    failed = [result for result in results if not result.passed][:5]
+    failed = [result for result in results if not result.passed]
+    representatives: list[JudgedCase] = []
+    seen: set[str] = set()
+    for category in _FAILURE_ORDER:
+        representative = next(
+            (item for item in failed if _failure_cause(item) == category),
+            None,
+        )
+        if representative is not None:
+            representatives.append(representative)
+            seen.add(representative.case_id)
+        if len(representatives) == 5:
+            break
+    representatives.extend(
+        item
+        for item in failed
+        if item.case_id not in seen and len(representatives) < 5
+    )
     return "\n\n".join(
         "\n".join(
             (
+                f"Classified cause: {_failure_cause(result)}",
                 f"Question: {result.question}",
                 f"Answer: {result.answer}",
                 f"Missing key facts: {', '.join(result.facts_missing)}",
                 f"Judge note: {result.notes}",
             )
         )
-        for result in failed
+        for result in representatives
     )
 
 
@@ -142,11 +200,12 @@ def _try_patch(
     score_before: float,
     applied_patches: set[str],
     out_path: Path,
+    requirements: Requirements | None = None,
 ) -> tuple[AgentDefinition, Change, str] | None:
     affected_ids = [
         result.case_id
         for result in results
-        if not result.passed and result.failure_category == category
+        if not result.passed and _failure_cause(result) == category
     ]
 
     if category == "retrieval_miss":
@@ -185,14 +244,24 @@ def _try_patch(
             deep=True,
         )
 
-    elif category in {"hallucination", "wrong_refusal"}:
+    elif category in {
+        "citation_failure",
+        "incorrect_refusal",
+        "grounding_failure",
+        "expected_fact_failure",
+    }:
         field = "system_prompt"
         old_value = definition.system_prompt
-        rule = _GROUNDING_RULE if category == "hallucination" else _REFUSAL_RULE
+        rule = {
+            "citation_failure": _CITATION_RULE,
+            "incorrect_refusal": _REFUSAL_RULE,
+            "grounding_failure": _GROUNDING_RULE,
+            "expected_fact_failure": _EXPECTED_FACT_RULE,
+        }[category]
         new_value = _append_prompt_rule(old_value, rule)
         if new_value == old_value.rstrip():
             return None
-        patch_key = f"system_prompt:{category}"
+        patch_key = f"system_prompt:{category}:{rule.casefold()}"
         if patch_key in applied_patches:
             return None
         candidate = definition.model_copy(
@@ -201,8 +270,16 @@ def _try_patch(
         )
         reason = (
             "Strengthen factual grounding instructions."
-            if category == "hallucination"
-            else "Clarify when the assistant should answer versus refuse."
+            if category == "grounding_failure"
+            else (
+                "Clarify evidence-based source citations."
+                if category == "citation_failure"
+                else (
+                    "Clarify when the assistant should answer versus refuse."
+                    if category == "incorrect_refusal"
+                    else "Clarify direct coverage of requested facts."
+                )
+            )
         )
 
     elif category == "prompt_defect":
@@ -224,9 +301,21 @@ def _try_patch(
             return None
 
         addition = patch.addition.strip()
-        if not addition or addition.casefold() in old_value.casefold():
+        if (
+            not addition
+            or addition.casefold() in old_value.casefold()
+            or _UNSAFE_PATCH_PATTERN.search(addition)
+        ):
             return None
         new_value = f"{old_value.rstrip()}\n\n{addition}" if old_value.strip() else addition
+        if requirements is not None and _prompt_conflicts_with_requirements(
+            new_value,
+            requirements,
+        ):
+            logger.warning(
+                "Rejected optimizer patch because it conflicts with validated requirements"
+            )
+            return None
         patch_key = f"system_prompt:prompt_defect:{addition.casefold()}"
         if patch_key in applied_patches:
             return None
@@ -260,6 +349,7 @@ def _choose_patch(
     score_before: float,
     applied_patches: set[str],
     out_path: Path,
+    requirements: Requirements | None = None,
 ) -> tuple[AgentDefinition, Change, str] | None:
     failure_counts = _failure_counts(results)
     categories = sorted(
@@ -279,6 +369,7 @@ def _choose_patch(
                 score_before,
                 applied_patches,
                 out_path,
+                requirements,
             )
         except BudgetExceeded:
             raise
@@ -325,6 +416,7 @@ def optimize(
     out_dir: str,
     max_iters: int = 3,
     use_llm_judge: bool = True,
+    requirements: Requirements | None = None,
 ) -> tuple[AgentDefinition, list[IterationRecord]]:
     """Iteratively improve an agent definition based on judged evaluation cases."""
     out_path = Path(out_dir)
@@ -574,6 +666,7 @@ def optimize(
                 current_score,
                 applied_patches,
                 out_path,
+                requirements,
             )
         except BudgetExceeded:
             break
