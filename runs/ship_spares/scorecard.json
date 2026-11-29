@@ -1,0 +1,215 @@
+{
+  "generated": 60,
+  "kept": 26,
+  "target_met": true,
+  "pass_rate": 0.15384615384615385,
+  "failure_counts": {
+    "prompt_defect": 9,
+    "hallucination": 13
+  },
+  "iterations": [
+    {
+      "iteration": 0,
+      "passed": 4,
+      "total": 26,
+      "pass_rate": 0.15384615384615385,
+      "change_applied": "Baseline",
+      "reverted": false,
+      "kept_status": "Baseline",
+      "failures_before": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      },
+      "failures_after": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      }
+    },
+    {
+      "iteration": 1,
+      "passed": 4,
+      "total": 26,
+      "pass_rate": 0.15384615384615385,
+      "change_applied": "system_prompt: As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance. -> As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nUse only facts stated in the provided passages. If a number or name is not in the passages, do not state it.",
+      "reverted": true,
+      "kept_status": "Reverted",
+      "failures_before": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      },
+      "failures_after": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      }
+    },
+    {
+      "iteration": 2,
+      "passed": 1,
+      "total": 26,
+      "pass_rate": 0.038461538461538464,
+      "change_applied": "system_prompt: As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance. -> As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nEnsure that all responses include the specific terms and conditions for payment, lead times, and warranty periods, as these are crucial for understanding the terms and conditions of the orders.",
+      "reverted": true,
+      "kept_status": "Reverted",
+      "failures_before": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      },
+      "failures_after": {
+        "hallucination": 15,
+        "prompt_defect": 10
+      }
+    },
+    {
+      "iteration": 3,
+      "passed": 3,
+      "total": 26,
+      "pass_rate": 0.11538461538461539,
+      "change_applied": "system_prompt: As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance. -> As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nEnsure that all answers include all relevant details such as minimum order quantities, lead times, unit prices, payment terms, and warranty periods, and that they are sourced from the available documents and data.",
+      "reverted": true,
+      "kept_status": "Reverted",
+      "failures_before": {
+        "hallucination": 13,
+        "prompt_defect": 9
+      },
+      "failures_after": {
+        "hallucination": 13,
+        "wrong_refusal": 1,
+        "prompt_defect": 9
+      }
+    }
+  ],
+  "still_failing_cases": [
+    {
+      "case_id": "round_1_ans_001",
+      "question": "What is the minimum order quantity for the Bilge pump diaphragm kit?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_ans_002",
+      "question": "What is the lead time for bearings and valves made to order?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_ans_004",
+      "question": "What is the unit price of the Cylinder head gasket set?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_ans_005",
+      "question": "What is the payment term for orders?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_ans_006",
+      "question": "How long is the warranty period for all parts?",
+      "failure_category": "hallucination",
+      "notes": "The answer contains unsupported factual claims."
+    },
+    {
+      "case_id": "round_1_ans_007",
+      "question": "What is the minimum order quantity for the V-belt set for alternator?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_ans_008",
+      "question": "What is the stock quantity of the hydraulic return filter?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_1_oos_001",
+      "question": "What is the exact unit price of the Thrust Bearing Pad Set (BRG-4002)?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_1_oos_002",
+      "question": "How many suppliers are mentioned in the catalogue.csv file?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_1_oos_003",
+      "question": "What is the lead time for the Fuel Filter Element (FLT-1001)?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_1_oos_004",
+      "question": "What is the name of the document that contains the terms and conditions for MarineParts?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_1_oos_005",
+      "question": "What is the meaning of the term 'supplier network' as used in the delivery terms?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_2_multi_001",
+      "question": "What is the minimum order value for which Oceantech offers free shipping, and what is the payment term for MARINEPARTS LTD?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_2_oos_001",
+      "question": "What is the total stock quantity of all parts in the catalogue?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_2_oos_002",
+      "question": "How many suppliers are there in total?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_2_oos_003",
+      "question": "What is the average unit price of all parts in the catalogue?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_2_oos_005",
+      "question": "What is the meaning of the term 'supplier terms'?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_3_ans_004",
+      "question": "What is the refund policy for unused parts?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_3_multi_002",
+      "question": "What is the minimum order value for which MARINEPARTS LTD charges a handling fee, and what is the lead time for made-to-order items at Nordic Marine Components?",
+      "failure_category": "prompt_defect",
+      "notes": "The answer omitted expected key facts."
+    },
+    {
+      "case_id": "round_3_oos_001",
+      "question": "What is the exact unit price of the Fuel filter element 10 micron from MarineParts?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_3_oos_002",
+      "question": "How many suppliers are there in the supplier network of Nordic Marine Comp?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    },
+    {
+      "case_id": "round_3_oos_003",
+      "question": "What is the specific return policy for parts from OceanTech Supply?",
+      "failure_category": "hallucination",
+      "notes": "The case required a refusal, but the assistant answered."
+    }
+  ]
+}

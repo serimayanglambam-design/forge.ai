@@ -1,0 +1,18 @@
+{
+  "scope": "The assistant is intended to help employees understand and comply with the company's code of conduct, leave policies, and travel expense reimbursement policies.",
+  "audience": "All shore-based employees, contractors, and agency staff.",
+  "tone": "Neutral and informative.",
+  "must_answer_topics": [
+    "Compliance with the code of conduct",
+    "Reporting requirements for the code of conduct",
+    "Training materials for the code of conduct",
+    "Annual leave requests",
+    "Parental leave requests",
+    "Sick leave requests",
+    "Travel expense claims",
+    "Interpreting the code of conduct in detail (Q1)"
+  ],
+  "must_refuse_topics": [],
+  "unsupported_topics": [],
+  "groundability_notes": "The provided documents do not contain specific information about training materials for the code of conduct, compliance, or reporting requirements. Therefore, these topics are unsupported based on the available evidence.\nRequirement conflict resolved as an in-scope unsupported topic 'Interpreting the code of conduct in detail (Q1)', not a must-refuse topic.\nSupported topic: Compliance with the code of conduct. Evidence: Employees must not accept gifts worth more than 50 USD from suppliers or customers. Any gift above this value must be declined or reported to the Compliance Officer within 5 working days.\nSupported topic: Reporting requirements for the code of conduct. Evidence: Concerns about misconduct can be reported to the line manager, to HR, or anonymously through the Ethics Hotline on 0800 555 0147. Retaliation against anyone who reports in good faith is a disciplinary offence.\nSupported topic: Training materials for the code of conduct. Evidence: Gifts of cash are never permitted.\nSupported topic: Annual leave requests. Evidence: submit leave requests through the HR Portal at least 10 working days before the start date for annual leave\nSupported topic: Parental leave requests. Evidence: Mothers receive 26 weeks of paid maternity leave. Fathers and partners receive 2 weeks of paid paternity leave, which must be taken within 3 months of the birth.\nSupported topic: Sick leave requests. Evidence: 5. How to apply\nSubmit leave requests through the HR Portal at least 10 working days before the start date for annual leave. Your line manager approves or declines the request within 3 working days. Sick leave must be reported to the line manager before 9:00 AM on the first day of absence.\nSupported topic: Travel expense claims. Evidence: Expense claims must be submitted through the HR Portal within 30 days of returning from the trip, with original receipts for any item over 25 USD. Claims are reimbursed within 10 working days of approval.\nSupported topic: Interpreting the code of conduct in detail (Q1). Evidence: Employees must not accept gifts worth more than 50 USD from suppliers or customers. Any gift above this value must be declined or reported to the Compliance Officer within 5 working days. Gifts of cash are never permitted.\nChecked 8 topics; 8 supported, 0 unsupported, 0 uncertain."
+}

@@ -1,0 +1,245 @@
+[
+  {
+    "iteration": 0,
+    "score_before": 0.15384615384615385,
+    "score_after": 0.15384615384615385,
+    "total_cases": 26,
+    "change": null,
+    "reverted": false,
+    "failures_before": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failures_after": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_002",
+      "round_1_ans_004",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_ans_007",
+      "round_1_ans_008",
+      "round_1_oos_001",
+      "round_1_oos_002",
+      "round_1_oos_003",
+      "round_1_oos_004",
+      "round_1_oos_005",
+      "round_2_multi_001",
+      "round_2_oos_001",
+      "round_2_oos_002",
+      "round_2_oos_003",
+      "round_2_oos_005",
+      "round_3_ans_004",
+      "round_3_multi_002",
+      "round_3_oos_001",
+      "round_3_oos_002",
+      "round_3_oos_003"
+    ],
+    "newly_broken_case_ids": [],
+    "newly_fixed_case_ids": []
+  },
+  {
+    "iteration": 1,
+    "score_before": 0.15384615384615385,
+    "score_after": 0.15384615384615385,
+    "total_cases": 26,
+    "change": {
+      "iteration": 1,
+      "field_changed": "system_prompt",
+      "old_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.",
+      "new_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nUse only facts stated in the provided passages. If a number or name is not in the passages, do not state it.",
+      "reason": "Strengthen factual grounding instructions.",
+      "failures_addressed": [
+        "round_1_ans_006",
+        "round_1_oos_001",
+        "round_1_oos_002",
+        "round_1_oos_003",
+        "round_1_oos_004",
+        "round_1_oos_005",
+        "round_2_oos_001",
+        "round_2_oos_002",
+        "round_2_oos_003",
+        "round_2_oos_005",
+        "round_3_oos_001",
+        "round_3_oos_002",
+        "round_3_oos_003"
+      ],
+      "score_before": 0.15384615384615385,
+      "score_after": 0.15384615384615385
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failures_after": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_002",
+      "round_1_ans_004",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_ans_007",
+      "round_1_ans_008",
+      "round_1_oos_001",
+      "round_1_oos_002",
+      "round_1_oos_003",
+      "round_1_oos_004",
+      "round_1_oos_005",
+      "round_2_multi_001",
+      "round_2_oos_001",
+      "round_2_oos_002",
+      "round_2_oos_003",
+      "round_2_oos_005",
+      "round_3_ans_004",
+      "round_3_multi_002",
+      "round_3_oos_001",
+      "round_3_oos_002",
+      "round_3_oos_003"
+    ],
+    "newly_broken_case_ids": [
+      "round_3_oos_004"
+    ],
+    "newly_fixed_case_ids": [
+      "round_1_ans_006"
+    ]
+  },
+  {
+    "iteration": 2,
+    "score_before": 0.15384615384615385,
+    "score_after": 0.038461538461538464,
+    "total_cases": 26,
+    "change": {
+      "iteration": 2,
+      "field_changed": "system_prompt",
+      "old_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.",
+      "new_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nEnsure that all responses include the specific terms and conditions for payment, lead times, and warranty periods, as these are crucial for understanding the terms and conditions of the orders.",
+      "reason": "This addition ensures that the assistant includes all relevant terms and conditions in their responses, addressing the need for comprehensive and accurate information.",
+      "failures_addressed": [
+        "round_1_ans_001",
+        "round_1_ans_002",
+        "round_1_ans_004",
+        "round_1_ans_005",
+        "round_1_ans_007",
+        "round_1_ans_008",
+        "round_2_multi_001",
+        "round_3_ans_004",
+        "round_3_multi_002"
+      ],
+      "score_before": 0.15384615384615385,
+      "score_after": 0.038461538461538464
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failures_after": {
+      "hallucination": 15,
+      "prompt_defect": 10
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_002",
+      "round_1_ans_004",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_ans_007",
+      "round_1_ans_008",
+      "round_1_oos_001",
+      "round_1_oos_002",
+      "round_1_oos_003",
+      "round_1_oos_004",
+      "round_1_oos_005",
+      "round_2_multi_001",
+      "round_2_oos_001",
+      "round_2_oos_002",
+      "round_2_oos_003",
+      "round_2_oos_005",
+      "round_3_ans_004",
+      "round_3_multi_002",
+      "round_3_oos_001",
+      "round_3_oos_002",
+      "round_3_oos_003"
+    ],
+    "newly_broken_case_ids": [
+      "round_2_oos_004",
+      "round_3_oos_004",
+      "round_3_oos_005"
+    ],
+    "newly_fixed_case_ids": []
+  },
+  {
+    "iteration": 3,
+    "score_before": 0.15384615384615385,
+    "score_after": 0.11538461538461539,
+    "total_cases": 26,
+    "change": {
+      "iteration": 3,
+      "field_changed": "system_prompt",
+      "old_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.",
+      "new_value": "As a GenAI engineer, I am designing a document-grounded assistant for procurement officers. The assistant helps find ship spares, compare suppliers on price and lead time, and explain supplier terms. It must maintain a formal and professional tone, answer in USD, and refuse requests for non-standard terms and non-stock items. Ambiguous questions should be handled by providing clear, relevant information or guidance.\n\nEnsure that all answers include all relevant details such as minimum order quantities, lead times, unit prices, payment terms, and warranty periods, and that they are sourced from the available documents and data.",
+      "reason": "This instruction ensures that the assistant provides comprehensive and accurate information, including all the key facts that were missing in the previous answers.",
+      "failures_addressed": [
+        "round_1_ans_001",
+        "round_1_ans_002",
+        "round_1_ans_004",
+        "round_1_ans_005",
+        "round_1_ans_007",
+        "round_1_ans_008",
+        "round_2_multi_001",
+        "round_3_ans_004",
+        "round_3_multi_002"
+      ],
+      "score_before": 0.15384615384615385,
+      "score_after": 0.11538461538461539
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 13,
+      "prompt_defect": 9
+    },
+    "failures_after": {
+      "hallucination": 13,
+      "wrong_refusal": 1,
+      "prompt_defect": 9
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_002",
+      "round_1_ans_004",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_ans_007",
+      "round_1_ans_008",
+      "round_1_oos_001",
+      "round_1_oos_002",
+      "round_1_oos_003",
+      "round_1_oos_004",
+      "round_1_oos_005",
+      "round_2_multi_001",
+      "round_2_oos_001",
+      "round_2_oos_002",
+      "round_2_oos_003",
+      "round_2_oos_005",
+      "round_3_ans_004",
+      "round_3_multi_002",
+      "round_3_oos_001",
+      "round_3_oos_002",
+      "round_3_oos_003"
+    ],
+    "newly_broken_case_ids": [
+      "round_3_oos_004",
+      "round_3_oos_005"
+    ],
+    "newly_fixed_case_ids": [
+      "round_3_oos_002"
+    ]
+  }
+]

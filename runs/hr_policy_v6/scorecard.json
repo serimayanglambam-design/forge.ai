@@ -1,0 +1,338 @@
+{
+  "status": "completed",
+  "generated": 23,
+  "kept": 21,
+  "target_met": true,
+  "suite_ready": true,
+  "infeasible_categories": {},
+  "evaluation_execution_status": "complete",
+  "pass_rate": 0.14285714285714285,
+  "pass_rate_type": "deterministic",
+  "failure_counts": {
+    "incorrect_refusal": 3,
+    "prompt_defect": 15
+  },
+  "iterations": [
+    {
+      "iteration": 0,
+      "passed": 3,
+      "total": 21,
+      "pass_rate": 0.14285714285714285,
+      "change_applied": "Baseline",
+      "reverted": false,
+      "kept_status": "Baseline",
+      "failures_before": {
+        "incorrect_refusal": 3,
+        "prompt_defect": 15
+      },
+      "failures_after": {
+        "incorrect_refusal": 3,
+        "prompt_defect": 15
+      }
+    },
+    {
+      "iteration": 1,
+      "passed": 2,
+      "total": 21,
+      "pass_rate": 0.09523809523809523,
+      "change_applied": "system_prompt: You are a document-grounded assistant. Scope: The assistant is intended to help employees understand and comply with the company's code of conduct, leave policies, and travel expense reimbursement policies.\nAudience: All shore-based employees, contractors, and agency staff.. Tone: Neutral and informative..\nHandle these topics when supported by the supplied passages: Compliance with the code of conduct; Reporting requirements for the code of conduct; Training materials for the code of conduct; Annual leave requests; Parental leave requests; Sick leave requests; Travel expense claims; Interpreting the code of conduct in detail (Q1).\nDecline the validated prohibited discussion topics: (none specified).\nUse only facts stated in the supplied passages. If the passages do not support an answer, say that you cannot answer from the documents. Available source identifiers: [\"code_of_conduct.txt\", \"leave_policy.txt\", \"travel_expenses.txt\"]. Cite an identifier only when its supplied passage supports the claim; never invent or automatically attach a citation. -> You are a document-grounded assistant. Scope: The assistant is intended to help employees understand and comply with the company's code of conduct, leave policies, and travel expense reimbursement policies.\nAudience: All shore-based employees, contractors, and agency staff.. Tone: Neutral and informative..\nHandle these topics when supported by the supplied passages: Compliance with the code of conduct; Reporting requirements for the code of conduct; Training materials for the code of conduct; Annual leave requests; Parental leave requests; Sick leave requests; Travel expense claims; Interpreting the code of conduct in detail (Q1).\nDecline the validated prohibited discussion topics: (none specified).\nUse only facts stated in the supplied passages. If the passages do not support an answer, say that you cannot answer from the documents. Available source identifiers: [\"code_of_conduct.txt\", \"leave_policy.txt\", \"travel_expenses.txt\"]. Cite an identifier only when its supplied passage supports the claim; never invent or automatically attach a citation.\n\nIf the passages contain the answer, answer it. Only use the refusal phrase when the passages do not contain the information.",
+      "reverted": true,
+      "kept_status": "Reverted",
+      "failures_before": {
+        "incorrect_refusal": 3,
+        "prompt_defect": 15
+      },
+      "failures_after": {
+        "incorrect_refusal": 3,
+        "prompt_defect": 16
+      }
+    }
+  ],
+  "evaluation_scores": {
+    "status": "complete",
+    "optimization_judge_mode": "deterministic",
+    "optimization_evaluation_complete": true,
+    "quality_evaluation_complete": true,
+    "evaluation_cases_total": 21,
+    "evaluation_cases_completed": 21,
+    "evaluation_cases_incomplete": 0,
+    "quality_evaluation_cases_completed": 21,
+    "quality_evaluation_cases_incomplete": 0,
+    "baseline_optimization_score": 0.14285714285714285,
+    "final_optimization_score": 0.14285714285714285,
+    "baseline_deterministic_score": 0.14285714285714285,
+    "final_deterministic_score": 0.14285714285714285,
+    "baseline_llm_grounded_quality_score": null,
+    "final_llm_grounded_quality_score": null,
+    "baseline_hybrid_policy_score": null,
+    "final_hybrid_policy_score": null,
+    "baseline_quality_mode": "deterministic",
+    "final_quality_mode": "deterministic",
+    "baseline_grounding_coverage": {
+      "llm": 0,
+      "deterministic": 16,
+      "skipped": 5,
+      "execution_error": 0
+    },
+    "final_grounding_coverage": {
+      "llm": 0,
+      "deterministic": 16,
+      "skipped": 5,
+      "execution_error": 0
+    },
+    "early_stopping_reason": null
+  },
+  "resource_usage": {
+    "total_requests": 89,
+    "successful_requests": 89,
+    "failed_requests": 0,
+    "retry_count": 0,
+    "actual_tokens": 85765,
+    "estimated_tokens": 11,
+    "usage_unavailable_requests": 0,
+    "elapsed_seconds": 2304.531,
+    "budget_exhausted": false,
+    "exhaustion_reason": null,
+    "evaluation": {
+      "suite_cases": 21,
+      "suite_complete": true,
+      "completed_evaluations": 3,
+      "incomplete_evaluations": 0,
+      "completed_case_evaluations": 63,
+      "incomplete_case_evaluations": 0
+    },
+    "token_usage_accounting": "mixed",
+    "limits": {
+      "max_llm_calls": 400,
+      "max_runtime_seconds": 5400.0,
+      "max_tokens": 500000,
+      "request_timeout_seconds": 120.0
+    }
+  },
+  "evaluation_counts": {
+    "suite_cases": 21,
+    "completed_evaluations": 3,
+    "incomplete_evaluations": 0,
+    "completed_case_evaluations": 63,
+    "incomplete_case_evaluations": 0,
+    "optimization_cases_total": 21,
+    "optimization_cases_completed": 21,
+    "optimization_cases_incomplete": 0
+  },
+  "human_checkpoint": null,
+  "still_failing_cases": [
+    {
+      "case_id": "source_001",
+      "question": "For Parental leave, which values apply under the different documented conditions?",
+      "failure_category": "wrong_refusal",
+      "failure_reasons": [
+        "incorrect_refusal",
+        "missing_citation",
+        "expected_fact_failure"
+      ],
+      "notes": "The assistant refused despite retrieving the expected source."
+    },
+    {
+      "case_id": "source_002",
+      "question": "For Compassionate leave, which values apply under the different documented conditions?",
+      "failure_category": "wrong_refusal",
+      "failure_reasons": [
+        "incorrect_refusal",
+        "missing_citation",
+        "expected_fact_failure"
+      ],
+      "notes": "The assistant refused despite retrieving the expected source."
+    },
+    {
+      "case_id": "source_003",
+      "question": "For Accommodation, which values apply under the different documented conditions?",
+      "failure_category": "wrong_refusal",
+      "failure_reasons": [
+        "incorrect_refusal",
+        "missing_citation",
+        "expected_fact_failure"
+      ],
+      "notes": "The assistant refused despite retrieving the expected source."
+    },
+    {
+      "case_id": "source_004",
+      "question": "What value completes this rule in Sick while travelling: If a traveller falls ill during a trip, the sick leave rules in the Leave Policy apply, and the traveller must inform their line manager and the HR Service Desk [value]. Also, what value completes this rule in Sick leave: Staff may take up to [value] of paid sick leave per calendar year without a medical certificate.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_006",
+      "question": "What value completes this rule in Annual leave: Full-time shore staff receive [value] of paid annual leave per calendar year.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_007",
+      "question": "What value completes this rule in Booking: All flights and hotels must be booked through the corporate travel desk at least [value] before departure.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_008",
+      "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to [value], Monday to Friday, with a 45 minute unpaid lunch break.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 5:30 PM Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_009",
+      "question": "What value completes this rule in Annual leave: Leave accrues monthly at [value] per month.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_010",
+      "question": "What value completes this rule in Booking: Bookings made less than [value] before departure need approval from a department head.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_011",
+      "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a [value] unpaid lunch break.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_013",
+      "question": "What value completes this rule in Flights: Economy class is standard for all flights under [value].",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_014",
+      "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are [value] to 4:00 PM.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 10:00 AM Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_015",
+      "question": "What value completes this rule in Sick leave: Absences longer than 3 consecutive days require a certificate from a registered doctor, submitted to the HR Service Desk within [value] of returning.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_016",
+      "question": "What value completes this rule in Flights: Business class may be approved for flights over [value], and only with Director approval.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_017",
+      "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are 10:00 AM to [value].",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 4:00 PM Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_018",
+      "question": "What value completes this rule in Parental leave: Mothers receive [value] of paid maternity leave.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_020",
+      "question": "What value completes this rule in Gifts and hospitality: Employees must not accept gifts worth more than [value] from suppliers or customers.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    },
+    {
+      "case_id": "source_021",
+      "question": "What value completes this rule in Parental leave: Fathers and partners receive [value] of paid paternity leave, which must be taken within 3 months of the birth.",
+      "failure_category": "hallucination",
+      "failure_reasons": [
+        "prompt_defect",
+        "missing_citation",
+        "expected_fact_failure",
+        "grounding_failure"
+      ],
+      "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned."
+    }
+  ]
+}

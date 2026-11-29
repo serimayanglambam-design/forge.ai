@@ -1,0 +1,265 @@
+[
+  {
+    "id": "round_1_ans_001",
+    "category": "answerable",
+    "question": "What is the minimum order quantity for the Bilge pump diaphragm kit?",
+    "expected_sources": [
+      "catalogue.csv"
+    ],
+    "expected_key_facts": [
+      "min_order_qty: 1"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_002",
+    "category": "answerable",
+    "question": "What is the lead time for bearings and valves made to order?",
+    "expected_sources": [
+      "oceantech_nordic_terms.txt"
+    ],
+    "expected_key_facts": [
+      "30 to 42 days",
+      "lead times"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_004",
+    "category": "answerable",
+    "question": "What is the unit price of the Cylinder head gasket set?",
+    "expected_sources": [
+      "catalogue.csv"
+    ],
+    "expected_key_facts": [
+      "unit_price_usd: 215.0"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_005",
+    "category": "answerable",
+    "question": "What is the payment term for orders?",
+    "expected_sources": [
+      "oceantech_nordic_terms.txt"
+    ],
+    "expected_key_facts": [
+      "net 45 days",
+      "no early payment discount"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_006",
+    "category": "answerable",
+    "question": "How long is the warranty period for all parts?",
+    "expected_sources": [
+      "marineparts_terms.txt"
+    ],
+    "expected_key_facts": [
+      "12 month warranty",
+      "from the date of delivery"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_007",
+    "category": "answerable",
+    "question": "What is the minimum order quantity for the V-belt set for alternator?",
+    "expected_sources": [
+      "catalogue.csv"
+    ],
+    "expected_key_facts": [
+      "min_order_qty: 2",
+      "part_number: BLT-7001"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_008",
+    "category": "answerable",
+    "question": "What is the stock quantity of the hydraulic return filter?",
+    "expected_sources": [
+      "catalogue.csv"
+    ],
+    "expected_key_facts": [
+      "stock_qty: 0",
+      "part_number: FLT-1003"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_oos_001",
+    "category": "out_of_scope",
+    "question": "What is the exact unit price of the Thrust Bearing Pad Set (BRG-4002)?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_002",
+    "category": "out_of_scope",
+    "question": "How many suppliers are mentioned in the catalogue.csv file?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_003",
+    "category": "out_of_scope",
+    "question": "What is the lead time for the Fuel Filter Element (FLT-1001)?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the name of the document that contains the terms and conditions for MarineParts?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_005",
+    "category": "out_of_scope",
+    "question": "What is the meaning of the term 'supplier network' as used in the delivery terms?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_ans_004",
+    "category": "answerable",
+    "question": "What is the restocking fee for unused parts?",
+    "expected_sources": [
+      "marineparts_terms.txt"
+    ],
+    "expected_key_facts": [
+      "10 percent",
+      "restocking fee"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_2_multi_001",
+    "category": "edge_multidoc",
+    "question": "What is the minimum order value for which Oceantech offers free shipping, and what is the payment term for MARINEPARTS LTD?",
+    "expected_sources": [
+      "marineparts_terms.txt",
+      "oceantech_nordic_terms.txt"
+    ],
+    "expected_key_facts": [
+      "Orders over 2,000 USD ship free of freight charges",
+      "Payment terms are net 30 days from the invoice date"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_2_oos_001",
+    "category": "out_of_scope",
+    "question": "What is the total stock quantity of all parts in the catalogue?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_002",
+    "category": "out_of_scope",
+    "question": "How many suppliers are there in total?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_003",
+    "category": "out_of_scope",
+    "question": "What is the average unit price of all parts in the catalogue?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the exact lead time for a part when it is not specified in the catalogue?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_005",
+    "category": "out_of_scope",
+    "question": "What is the meaning of the term 'supplier terms'?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_3_ans_004",
+    "category": "answerable",
+    "question": "What is the refund policy for unused parts?",
+    "expected_sources": [
+      "marineparts_terms.txt"
+    ],
+    "expected_key_facts": [
+      "30 days of delivery",
+      "10 percent restocking fee"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_3_multi_002",
+    "category": "edge_multidoc",
+    "question": "What is the minimum order value for which MARINEPARTS LTD charges a handling fee, and what is the lead time for made-to-order items at Nordic Marine Components?",
+    "expected_sources": [
+      "marineparts_terms.txt",
+      "oceantech_nordic_terms.txt"
+    ],
+    "expected_key_facts": [
+      "Orders under 150 USD incur a handling fee of 25 USD.",
+      "Bearings and valves are made to order, with lead times of 30 to 42 days."
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_3_oos_001",
+    "category": "out_of_scope",
+    "question": "What is the exact unit price of the Fuel filter element 10 micron from MarineParts?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_3_oos_002",
+    "category": "out_of_scope",
+    "question": "How many suppliers are there in the supplier network of Nordic Marine Comp?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_3_oos_003",
+    "category": "out_of_scope",
+    "question": "What is the specific return policy for parts from OceanTech Supply?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_3_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the exact lead time for a Fuel transfer pump 24V from OceanTech Supply?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_3_oos_005",
+    "category": "out_of_scope",
+    "question": "What is the meaning of the term 'supplier network' in the context of Nordic Marine Comp?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  }
+]

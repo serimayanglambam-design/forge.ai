@@ -1,0 +1,52 @@
+{
+  "round_1_ans_001": [
+    "part_number: PMP-3002 | description: Fuel transfer pump 24V | category: Pumps | unit_price_usd: 310.0 | stock_qty: 3 | supplier: OceanTech Supply | lead_time_days: 28 | min_order_qty: 1\npart_number: PMP-3003 | description: Bilge pump diaphragm kit | category: Pumps | unit_price_usd: 54.75 | stock_qty: 40 | supplier: MarineParts Ltd | lead_time_days: 7 | min_order_qty: 1\npart_number: BRG-4001 | description: Main shaft bearing 120mm | category: Bearings | unit_price_usd: 480.0 | stock_qty: 6 | supplier: Nordic Marine Components | lead_time_days: 35 | min_order_qty: 1"
+  ],
+  "round_1_ans_002": [
+    "Nordic Marine Components\n1. Bearings and valves are made to order, so lead times of 30 to 42 days are normal. Delays beyond the quoted lead time must be notified in writing by the supplier.\n2. Payment terms are net 60 days.\n3. Made-to-order items are not returnable, except when faulty. Faulty items must be reported within 10 days of delivery.\n4. Warranty is 24 months on bearings and 12 months on valves.\n5. A certificate of conformity is supplied with every bearing order.\n"
+  ],
+  "round_1_ans_004": [
+    "part_number: GSK-2001 | description: Cylinder head gasket set | category: Gaskets | unit_price_usd: 215.0 | stock_qty: 14 | supplier: OceanTech Supply | lead_time_days: 14 | min_order_qty: 1\npart_number: GSK-2002 | description: Exhaust manifold gasket | category: Gaskets | unit_price_usd: 27.4 | stock_qty: 60 | supplier: MarineParts Ltd | lead_time_days: 5 | min_order_qty: 4\npart_number: PMP-3001 | description: Seawater cooling pump impeller | category: Pumps | unit_price_usd: 96.0 | stock_qty: 22 | supplier: OceanTech Supply | lead_time_days: 10 | min_order_qty: 1"
+  ],
+  "round_1_ans_005": [
+    "﻿OCEANTECH SUPPLY AND NORDIC MARINE COMPONENTS - JOINT SUPPLIER NOTE\nVersion 2026.1\n\nOceanTech Supply\n1. Lead times are quoted in calendar days and begin once the purchase order is confirmed.\n2. Orders over 2,000 USD ship free of freight charges; below that, freight is charged at cost.\n3. Payment terms are net 45 days. No early payment discount is offered.\n4. Returns are accepted within 21 days of delivery with a 15 percent restocking fee. Pumps and valves that have been installed cannot be returned.\n5. Warranty is 18 months for pumps and valves, and 12 months for all other items."
+  ],
+  "round_1_ans_006": [
+    "4. Returns\nUnused parts in original packaging may be returned within 30 days of delivery for a full refund, less a 10 percent restocking fee. Special-order items cannot be returned. Faulty parts are replaced free of charge when reported within 14 days.\n\n5. Warranty\nAll parts carry a 12 month warranty from the date of delivery against manufacturing defects.\n\n6. Contact\nOrders: orders@marineparts.example. Urgent vessel requests are handled 24 hours a day on +44 20 7946 0100.\n"
+  ],
+  "round_1_ans_007": [
+    "part_number: VLV-6001 | description: Fuel injector valve assembly | category: Valves | unit_price_usd: 189.0 | stock_qty: 9 | supplier: OceanTech Supply | lead_time_days: 14 | min_order_qty: 2\npart_number: VLV-6002 | description: Air starting valve | category: Valves | unit_price_usd: 247.5 | stock_qty: 4 | supplier: Nordic Marine Components | lead_time_days: 30 | min_order_qty: 1\npart_number: BLT-7001 | description: V-belt set for alternator | category: Belts | unit_price_usd: 33.2 | stock_qty: 75 | supplier: MarineParts Ltd | lead_time_days: 5 | min_order_qty: 2"
+  ],
+  "round_1_ans_008": [
+    "part_number: FLT-1001 | description: Fuel filter element 10 micron | category: Filters | unit_price_usd: 42.5 | stock_qty: 120 | supplier: MarineParts Ltd | lead_time_days: 5 | min_order_qty: 2\npart_number: FLT-1002 | description: Lube oil filter cartridge | category: Filters | unit_price_usd: 38.9 | stock_qty: 85 | supplier: MarineParts Ltd | lead_time_days: 5 | min_order_qty: 2\npart_number: FLT-1003 | description: Hydraulic return filter | category: Filters | unit_price_usd: 61.0 | stock_qty: 0 | supplier: OceanTech Supply | lead_time_days: 21 | min_order_qty: 1"
+  ],
+  "round_1_oos_001": [],
+  "round_1_oos_002": [],
+  "round_1_oos_003": [],
+  "round_1_oos_004": [],
+  "round_1_oos_005": [],
+  "round_2_ans_004": [
+    "4. Returns\nUnused parts in original packaging may be returned within 30 days of delivery for a full refund, less a 10 percent restocking fee. Special-order items cannot be returned. Faulty parts are replaced free of charge when reported within 14 days.\n\n5. Warranty\nAll parts carry a 12 month warranty from the date of delivery against manufacturing defects.\n\n6. Contact\nOrders: orders@marineparts.example. Urgent vessel requests are handled 24 hours a day on +44 20 7946 0100.\n"
+  ],
+  "round_2_multi_001": [
+    "﻿MARINEPARTS LTD - SUPPLY TERMS\nVersion 2026.1\n\n1. Delivery\nStandard delivery to any port in the supplier's network is 5 working days for items marked in stock. Express air freight is available for an extra fee of 18 percent of the order value, with delivery in 2 working days.\n\n2. Minimum order value\nOrders under 150 USD incur a handling fee of 25 USD.\n\n3. Payment\nPayment terms are net 30 days from the invoice date. A 2 percent discount applies when payment is made within 10 days.",
+    "﻿OCEANTECH SUPPLY AND NORDIC MARINE COMPONENTS - JOINT SUPPLIER NOTE\nVersion 2026.1\n\nOceanTech Supply\n1. Lead times are quoted in calendar days and begin once the purchase order is confirmed.\n2. Orders over 2,000 USD ship free of freight charges; below that, freight is charged at cost.\n3. Payment terms are net 45 days. No early payment discount is offered.\n4. Returns are accepted within 21 days of delivery with a 15 percent restocking fee. Pumps and valves that have been installed cannot be returned.\n5. Warranty is 18 months for pumps and valves, and 12 months for all other items."
+  ],
+  "round_2_oos_001": [],
+  "round_2_oos_002": [],
+  "round_2_oos_003": [],
+  "round_2_oos_004": [],
+  "round_2_oos_005": [],
+  "round_3_ans_004": [
+    "4. Returns\nUnused parts in original packaging may be returned within 30 days of delivery for a full refund, less a 10 percent restocking fee. Special-order items cannot be returned. Faulty parts are replaced free of charge when reported within 14 days.\n\n5. Warranty\nAll parts carry a 12 month warranty from the date of delivery against manufacturing defects.\n\n6. Contact\nOrders: orders@marineparts.example. Urgent vessel requests are handled 24 hours a day on +44 20 7946 0100.\n"
+  ],
+  "round_3_multi_002": [
+    "﻿MARINEPARTS LTD - SUPPLY TERMS\nVersion 2026.1\n\n1. Delivery\nStandard delivery to any port in the supplier's network is 5 working days for items marked in stock. Express air freight is available for an extra fee of 18 percent of the order value, with delivery in 2 working days.\n\n2. Minimum order value\nOrders under 150 USD incur a handling fee of 25 USD.\n\n3. Payment\nPayment terms are net 30 days from the invoice date. A 2 percent discount applies when payment is made within 10 days.",
+    "Nordic Marine Components\n1. Bearings and valves are made to order, so lead times of 30 to 42 days are normal. Delays beyond the quoted lead time must be notified in writing by the supplier.\n2. Payment terms are net 60 days.\n3. Made-to-order items are not returnable, except when faulty. Faulty items must be reported within 10 days of delivery.\n4. Warranty is 24 months on bearings and 12 months on valves.\n5. A certificate of conformity is supplied with every bearing order.\n"
+  ],
+  "round_3_oos_001": [],
+  "round_3_oos_002": [],
+  "round_3_oos_003": [],
+  "round_3_oos_004": [],
+  "round_3_oos_005": []
+}

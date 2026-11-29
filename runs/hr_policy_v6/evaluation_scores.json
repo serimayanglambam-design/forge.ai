@@ -1,0 +1,34 @@
+{
+  "status": "complete",
+  "optimization_judge_mode": "deterministic",
+  "optimization_evaluation_complete": true,
+  "quality_evaluation_complete": true,
+  "evaluation_cases_total": 21,
+  "evaluation_cases_completed": 21,
+  "evaluation_cases_incomplete": 0,
+  "quality_evaluation_cases_completed": 21,
+  "quality_evaluation_cases_incomplete": 0,
+  "baseline_optimization_score": 0.14285714285714285,
+  "final_optimization_score": 0.14285714285714285,
+  "baseline_deterministic_score": 0.14285714285714285,
+  "final_deterministic_score": 0.14285714285714285,
+  "baseline_llm_grounded_quality_score": null,
+  "final_llm_grounded_quality_score": null,
+  "baseline_hybrid_policy_score": null,
+  "final_hybrid_policy_score": null,
+  "baseline_quality_mode": "deterministic",
+  "final_quality_mode": "deterministic",
+  "baseline_grounding_coverage": {
+    "llm": 0,
+    "deterministic": 16,
+    "skipped": 5,
+    "execution_error": 0
+  },
+  "final_grounding_coverage": {
+    "llm": 0,
+    "deterministic": 16,
+    "skipped": 5,
+    "execution_error": 0
+  },
+  "early_stopping_reason": null
+}

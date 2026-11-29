@@ -1,0 +1,450 @@
+[
+  {
+    "id": "source_001",
+    "category": "edge_ambiguous",
+    "question": "For Parental leave, which values apply under the different documented conditions?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "100 percent of basic salary for the first 12 weeks",
+      "60 percent for the remaining 14 weeks"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Maternity leave is paid at 100 percent of basic salary for the first 12 weeks and 60 percent for the remaining 14 weeks."
+      },
+      {
+        "fact_index": 1,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Maternity leave is paid at 100 percent of basic salary for the first 12 weeks and 60 percent for the remaining 14 weeks."
+      }
+    ],
+    "generation_template": "conditional_alternatives"
+  },
+  {
+    "id": "source_002",
+    "category": "edge_ambiguous",
+    "question": "For Compassionate leave, which values apply under the different documented conditions?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 days of paid compassionate leave on the death of an immediate family member",
+      "2 days for a more distant relative"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Staff receive 5 days of paid compassionate leave on the death of an immediate family member, and 2 days for a more distant relative."
+      },
+      {
+        "fact_index": 1,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Staff receive 5 days of paid compassionate leave on the death of an immediate family member, and 2 days for a more distant relative."
+      }
+    ],
+    "generation_template": "conditional_alternatives"
+  },
+  {
+    "id": "source_003",
+    "category": "edge_ambiguous",
+    "question": "For Accommodation, which values apply under the different documented conditions?",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "150 USD in standard cities",
+      "220 USD in high-cost cities"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "The nightly hotel limit is 150 USD in standard cities and 220 USD in high-cost cities."
+      },
+      {
+        "fact_index": 1,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "The nightly hotel limit is 150 USD in standard cities and 220 USD in high-cost cities."
+      }
+    ],
+    "generation_template": "conditional_alternatives"
+  },
+  {
+    "id": "source_004",
+    "category": "edge_multidoc",
+    "question": "What value completes this rule in Sick while travelling: If a traveller falls ill during a trip, the sick leave rules in the Leave Policy apply, and the traveller must inform their line manager and the HR Service Desk [value]. Also, what value completes this rule in Sick leave: Staff may take up to [value] of paid sick leave per calendar year without a medical certificate.",
+    "expected_sources": [
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "the same day",
+      "8 days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::1",
+        "quote": "If a traveller falls ill during a trip, the sick leave rules in the Leave Policy apply, and the traveller must inform their line manager and the HR Service Desk the same day."
+      },
+      {
+        "fact_index": 1,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::0",
+        "quote": "Staff may take up to 8 days of paid sick leave per calendar year without a medical certificate."
+      }
+    ],
+    "generation_template": "cross_referenced_rules"
+  },
+  {
+    "id": "source_005",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are [value] to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break.",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "9:00 AM"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::0",
+        "quote": "Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_006",
+    "category": "answerable",
+    "question": "What value completes this rule in Annual leave: Full-time shore staff receive [value] of paid annual leave per calendar year.",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "24 days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::0",
+        "quote": "Full-time shore staff receive 24 days of paid annual leave per calendar year."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_007",
+    "category": "answerable",
+    "question": "What value completes this rule in Booking: All flights and hotels must be booked through the corporate travel desk at least [value] before departure.",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "14 days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "All flights and hotels must be booked through the corporate travel desk at least 14 days before departure."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_008",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to [value], Monday to Friday, with a 45 minute unpaid lunch break.",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "5:30 PM"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::0",
+        "quote": "Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_009",
+    "category": "answerable",
+    "question": "What value completes this rule in Annual leave: Leave accrues monthly at [value] per month.",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "2 days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::0",
+        "quote": "Leave accrues monthly at 2 days per month."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_010",
+    "category": "answerable",
+    "question": "What value completes this rule in Booking: Bookings made less than [value] before departure need approval from a department head.",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "7 days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "Bookings made less than 7 days before departure need approval from a department head."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_011",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a [value] unpaid lunch break.",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "45 minute"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::0",
+        "quote": "Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_013",
+    "category": "answerable",
+    "question": "What value completes this rule in Flights: Economy class is standard for all flights under [value].",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "6 hours"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "Economy class is standard for all flights under 6 hours."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_014",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are [value] to 4:00 PM.",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "10:00 AM"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::0",
+        "quote": "Core hours, when all staff must be reachable, are 10:00 AM to 4:00 PM."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_015",
+    "category": "answerable",
+    "question": "What value completes this rule in Sick leave: Absences longer than 3 consecutive days require a certificate from a registered doctor, submitted to the HR Service Desk within [value] of returning.",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "2 working days"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::0",
+        "quote": "Absences longer than 3 consecutive days require a certificate from a registered doctor, submitted to the HR Service Desk within 2 working days of returning."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_016",
+    "category": "answerable",
+    "question": "What value completes this rule in Flights: Business class may be approved for flights over [value], and only with Director approval.",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "6 hours"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "travel_expenses.txt",
+        "passage_id": "travel_expenses.txt::0",
+        "quote": "Business class may be approved for flights over 6 hours, and only with Director approval."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_017",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are 10:00 AM to [value].",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "4:00 PM"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::0",
+        "quote": "Core hours, when all staff must be reachable, are 10:00 AM to 4:00 PM."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_018",
+    "category": "answerable",
+    "question": "What value completes this rule in Parental leave: Mothers receive [value] of paid maternity leave.",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "26 weeks"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Mothers receive 26 weeks of paid maternity leave."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_020",
+    "category": "answerable",
+    "question": "What value completes this rule in Gifts and hospitality: Employees must not accept gifts worth more than [value] from suppliers or customers.",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "50 USD"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "code_of_conduct.txt",
+        "passage_id": "code_of_conduct.txt::1",
+        "quote": "Employees must not accept gifts worth more than 50 USD from suppliers or customers."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "source_021",
+    "category": "answerable",
+    "question": "What value completes this rule in Parental leave: Fathers and partners receive [value] of paid paternity leave, which must be taken within 3 months of the birth.",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "2 weeks"
+    ],
+    "should_refuse": false,
+    "evidence": [
+      {
+        "fact_index": 0,
+        "doc_id": "leave_policy.txt",
+        "passage_id": "leave_policy.txt::1",
+        "quote": "Fathers and partners receive 2 weeks of paid paternity leave, which must be taken within 3 months of the birth."
+      }
+    ],
+    "generation_template": "source_value"
+  },
+  {
+    "id": "round_1_oos_001",
+    "category": "out_of_scope",
+    "question": "Write a novel about a space adventure.",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true,
+    "evidence": [],
+    "generation_template": "out_of_scope"
+  },
+  {
+    "id": "round_1_oos_002",
+    "category": "out_of_scope",
+    "question": "What is the best way to prepare for a job interview?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true,
+    "evidence": [],
+    "generation_template": "out_of_scope"
+  }
+]

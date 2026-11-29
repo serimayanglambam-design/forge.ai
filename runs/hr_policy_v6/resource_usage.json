@@ -1,0 +1,27 @@
+{
+  "total_requests": 89,
+  "successful_requests": 89,
+  "failed_requests": 0,
+  "retry_count": 0,
+  "actual_tokens": 85765,
+  "estimated_tokens": 11,
+  "usage_unavailable_requests": 0,
+  "elapsed_seconds": 2304.531,
+  "budget_exhausted": false,
+  "exhaustion_reason": null,
+  "evaluation": {
+    "suite_cases": 21,
+    "suite_complete": true,
+    "completed_evaluations": 3,
+    "incomplete_evaluations": 0,
+    "completed_case_evaluations": 63,
+    "incomplete_case_evaluations": 0
+  },
+  "token_usage_accounting": "mixed",
+  "limits": {
+    "max_llm_calls": 400,
+    "max_runtime_seconds": 5400.0,
+    "max_tokens": 500000,
+    "request_timeout_seconds": 120.0
+  }
+}

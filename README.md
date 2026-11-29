@@ -6,6 +6,12 @@ The system is designed to make agent construction auditable rather than to prese
 
 > ForgeAI is a GenAI engineering assignment implementation and local research/development tool. It is not claimed to be production-ready.
 
+## Demo Video
+
+[Watch the OceanAI ForgeAI demonstration](https://github.com/serimayanglambam-design/forge.ai/releases/tag/v1.0.0)
+
+The video is linked to the repository's `v1.0.0` release. The local files and saved run artifacts remain the authoritative evidence for the software and demonstration details described below.
+
 ## Problem statement
 
 Building a document-grounded assistant often mixes retrieval, prompting, evaluation, and optimization in ways that are difficult to reproduce or inspect. Model answers can be unsupported, wrong citations can look convincing, and simple prompt changes can regress existing behavior.
@@ -330,32 +336,68 @@ $env:FORGE_EVIDENCE_SELECTION="1"
 
 Evidence selection asks for only source statement IDs and validates answer/refusal decisions, unknown IDs, incomplete selection, irrelevant statements, and word limits. The application renders source passages and filenames from verified selection results.
 
-## HR policy demonstration
+## Completed OceanAI demonstrations
 
-The saved HR run folders include `data/hr_policy` source variants, requirements, evaluations, agent versions, reports, and scorecards.
+The results in this section are taken from completed artifacts in `runs/hr_policy_v6/` and `runs/ship_spares/`. They are demonstration observations, not deployment accuracy estimates.
 
-One historical HR demonstration is preserved at `runs/hr_policy/`:
+### HR policy demonstration: `runs/hr_policy_v6/`
 
-- Generated: 60 evaluation candidates
-- Kept: 21 cases
-- Historical final pass rate: 61.9% across 21 judged cases
-- Historical result: the final iteration improved from 11/21 to 13/21 in that artifact
+This run uses `data/hr_policy/` and an HR assistant brief covering code of conduct, leave policies, and travel expense reimbursement.
 
-A later historical HR artifact, `runs/hr_policy_v4/`, recorded 20 kept cases and 5.0% baseline/final deterministic and LLM-grounded quality scores, with the final patch reverted. These artifacts demonstrate that optimization does not guarantee improvement and that small, changing evaluation suites need cautious interpretation.
+- **Generated candidates:** 23
+- **Retained evaluation cases:** 21
+- **Kept category distribution:** 15 answerable, 3 ambiguous, 1 multi-document, 2 out-of-scope
+- **Dropped candidates:** 2 duplicates
+- **Target readiness:** Met; all required categories were covered
+- **Judge mode:** Deterministic
+- **Baseline score:** 3/21 = **14.3%**
+- **Final score:** 3/21 = **14.3%**
+- **Optimization decision:** One candidate prompt patch was evaluated at 2/21 = 9.5%. It introduced 16 prompt defects/failures and was reverted.
+- **Retained baseline score:** **14.3%**
+- **Failure summary:** 3 incorrect refusals and 15 prompt defects; the remaining baseline failures include wrong refusals, missing citations, missing facts, and groundedness uncertainty.
+- **Runtime:** 2304.531 seconds (38 minutes 24.531 seconds)
+- **LLM usage:** 89 requests, all 89 successful, 0 retries
+- **Token accounting:** 85,765 measured + 11 estimated tokens
+- **Configured limits:** 400 LLM calls, 5400 seconds, 500,000 tokens, 120-second request timeout
+- **Budget outcome:** Not exhausted
+- **Evaluation completion:** 21 suite cases; 63 completed case evaluations across baseline/final runs; 0 incomplete
+- **Human approval:** Not requested
 
-The historical numbers above are demonstrations, not deployment accuracy guarantees and not evidence that the current implementation has passed a live agent benchmark.
+HR v6 demonstrates that out-of-scope scope validation was corrected enough to retain 2 genuinely out-of-scope cases, while the local model still performed poorly on the 21-case suite. The optimization candidate did not improve accuracy: it scored 9.5%, so rollback retained the 14.3% baseline.
 
-## Maritime procurement demonstration
+### Maritime procurement demonstration: `runs/ship_spares/`
 
-The maritime procurement example in `runs/ship_spares/` uses:
+This run uses `data/ship_spares/catalogue.csv`, `data/ship_spares/marineparts_terms.txt`, and `data/ship_spares/oceantech_nordic_terms.txt`.
 
-- `data/ship_spares/catalogue.csv`
-- `data/ship_spares/marineparts_terms.txt`
-- `data/ship_spares/oceantech_nordic_terms.txt`
+- **Generated candidates:** 60
+- **Retained evaluation cases:** 26
+- **Target readiness:** Met
+- **Judge mode:** Saved artifact's historical pass-rate scorecard
+- **Baseline score:** 4/26 = **15.4%**
+- **Final score:** 4/26 = **15.4%**
+- **Optimization decisions:**
+  - Iteration 1: unchanged at 4/26 = 15.4%; candidate reverted
+  - Iteration 2: fell to 1/26 = 3.8%; candidate reverted
+  - Iteration 3: recovered to 3/26 = 11.5%; candidate reverted
+- **Final retained agent:** Baseline, with no candidate patch kept
+- **Failure summary:** The saved report records 13 hallucination failures and 9 prompt defects at baseline.
+- **Runtime:** Approximately 6,657 seconds (about 1 hour 50 minutes 57 seconds), based on event timestamps and stage durations
+- **Stage timing:** Document/evaluation stages plus an approximately 5900-second optimization stage
+- **LLM and token usage:** Not recorded in a `resource_usage.json` or `run_status.json` file in this historical run artifact
+- **Budget outcome:** Not recorded in a structured resource file
+- **Human approval:** Not requested
 
-The historical artifact records a procurement brief for ship-spare lookup, supplier comparison, price/lead-time information, and supplier terms. It generated 60 candidates and retained 26 cases. The saved scorecard shows a historical baseline/final pass rate of 15.4%, with later patches reverted or not improving the baseline.
+The maritime run also demonstrates exact CSV and calculator tool attachment, but the scorecard shows no retained optimization improvement. Its 15.4% result is a historical demonstration result, not evidence of reliable procurement-agent accuracy.
 
-It also demonstrates exact CSV lookup and calculator tool attachment, but historical tool use and judge outcomes should not be generalized beyond the saved run.
+### Historical demonstrations
+
+Older artifacts such as `runs/hr_policy/`, `runs/hr_policy_v4/`, and `runs/hr_policy_v5/` are retained for comparison and debugging. They must not be represented as the final HR v6 or maritime result.
+
+In particular:
+
+- `runs/hr_policy/` is an older 21-case artifact that recorded 61.9% final pass rate.
+- `runs/hr_policy_v4/` recorded 20 kept cases with a 5.0% baseline/final deterministic and LLM-grounded quality score.
+- `runs/hr_policy_v5/` was an incomplete readiness artifact: 27 candidates, 20 retained, with 0 out-of-scope cases and the category-readiness guard stopping evaluation.
 
 ## Evaluation generation and QA
 
@@ -507,6 +549,9 @@ Do not run live component or Ollama tests unless a local model service and the i
 ## Honest limitations
 
 - Local CPU inference can be slow and model quality varies.
+- CPU-only Ollama inference may add substantial latency to intake, evaluation, optimization, and chat responses.
+- Response latency is highly dependent on model size, Ollama load, available memory, and CPU throughput.
+- Agent reliability remains limited: saved demonstrations include wrong refusals, missing facts, unsupported claims, and missed citations.
 - Ollama availability and model loading are external runtime dependencies.
 - Small local models can miss nuance, omit facts, or refuse valid questions.
 - The LLM judge is not independent when the agent and judge use the same model.
@@ -552,23 +597,46 @@ python -m forgeai run `
   --request-timeout 120
 ```
 
-## Final demonstration results
+### Reproduce the completed HR demonstration
 
-> **To be updated after a final, clearly identified live demonstration.**
+```powershell
+$env:FORGE_MODEL="qwen2.5:3b"
+$env:FORGE_EMBED="nomic-embed-text"
 
-- Run name:
-- Date:
-- Brief and document folder:
-- Chat model:
-- Embedding model:
-- Judge mode:
-- Evidence-selection/structured-citation mode:
-- Minimum evaluation cases:
-- Maximum optimization iterations:
-- Kept case count:
-- Baseline score:
-- Final score:
-- Human approval:
-- Resource usage:
-- Saved run path:
-- Notes and known failures:
+python -m forgeai run `
+  --brief "I need an HR policy assistant that helps employees understand company leave policies, code of conduct, and travel expense reimbursement using the provided documents." `
+  --docs "data/hr_policy" `
+  --out "runs/hr_policy_v6_repro" `
+  --non-interactive `
+  --no-judge-llm `
+  --min-cases 20 `
+  --max-iters 1 `
+  --max-llm-calls 400 `
+  --max-runtime-minutes 90 `
+  --max-tokens 500000 `
+  --request-timeout 120
+```
+
+This command provides a bounded reproduction shape for the HR v6 family. Live model output may vary by installed model, Ollama version, hardware, and runtime conditions.
+
+### Reproduce the completed maritime procurement demonstration
+
+```powershell
+$env:FORGE_MODEL="qwen2.5:3b"
+$env:FORGE_EMBED="nomic-embed-text"
+
+python -m forgeai run `
+  --brief "I need an assistant that helps the procurement officer find ship spares, compare suppliers on price and lead time, and explain supplier terms." `
+  --docs "data/ship_spares" `
+  --out "runs/ship_spares_repro" `
+  --non-interactive `
+  --no-judge-llm `
+  --min-cases 20 `
+  --max-iters 3 `
+  --max-llm-calls 400 `
+  --max-runtime-minutes 120 `
+  --max-tokens 500000 `
+  --request-timeout 120
+```
+
+Use the reproduction commands for demonstration, debugging, or comparison, not as a claim that the final score will match the saved artifacts. Preserve the resulting run directory and record model, hardware, judge mode, resource limits, and runtime with it.

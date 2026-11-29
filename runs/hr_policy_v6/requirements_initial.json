@@ -1,0 +1,19 @@
+{
+  "scope": "The assistant is intended to help employees understand and comply with the company's code of conduct, leave policies, and travel expense reimbursement policies.",
+  "audience": "All shore-based employees, contractors, and agency staff.",
+  "tone": "Neutral and informative.",
+  "must_answer_topics": [
+    "Compliance with the code of conduct",
+    "Reporting requirements for the code of conduct",
+    "Training materials for the code of conduct",
+    "Annual leave requests",
+    "Parental leave requests",
+    "Sick leave requests",
+    "Travel expense claims"
+  ],
+  "must_refuse_topics": [],
+  "unsupported_topics": [
+    "Interpreting the code of conduct in detail (Q1)"
+  ],
+  "groundability_notes": "The provided documents do not contain specific information about training materials for the code of conduct, compliance, or reporting requirements. Therefore, these topics are unsupported based on the available evidence.\nRequirement conflict resolved as an in-scope unsupported topic 'Interpreting the code of conduct in detail (Q1)', not a must-refuse topic."
+}

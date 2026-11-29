@@ -1,0 +1,1658 @@
+[
+  {
+    "case_id": "source_001",
+    "category": "edge_ambiguous",
+    "question": "For Parental leave, which values apply under the different documented conditions?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "100 percent of basic salary for the first 12 weeks",
+      "60 percent for the remaining 14 weeks"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "wrong_refusal",
+    "failure_reasons": [
+      "incorrect_refusal",
+      "missing_citation",
+      "expected_fact_failure"
+    ],
+    "grounding_method": "skipped",
+    "execution_error": null,
+    "notes": "The assistant refused despite retrieving the expected source.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "leave_policy.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [],
+      "repair_attempts": 0,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_002",
+    "category": "edge_ambiguous",
+    "question": "For Compassionate leave, which values apply under the different documented conditions?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "5 days of paid compassionate leave on the death of an immediate family member",
+      "2 days for a more distant relative"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "wrong_refusal",
+    "failure_reasons": [
+      "incorrect_refusal",
+      "missing_citation",
+      "expected_fact_failure"
+    ],
+    "grounding_method": "skipped",
+    "execution_error": null,
+    "notes": "The assistant refused despite retrieving the expected source.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "leave_policy.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [],
+      "repair_attempts": 0,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_003",
+    "category": "edge_ambiguous",
+    "question": "For Accommodation, which values apply under the different documented conditions?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "leave_policy.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "150 USD in standard cities",
+      "220 USD in high-cost cities"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "wrong_refusal",
+    "failure_reasons": [
+      "incorrect_refusal",
+      "missing_citation",
+      "expected_fact_failure"
+    ],
+    "grounding_method": "skipped",
+    "execution_error": null,
+    "notes": "The assistant refused despite retrieving the expected source.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "travel_expenses.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "leave_policy.txt",
+        "S18": "leave_policy.txt",
+        "S19": "leave_policy.txt",
+        "S20": "leave_policy.txt",
+        "S21": "leave_policy.txt",
+        "S22": "leave_policy.txt",
+        "S23": "leave_policy.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [],
+      "repair_attempts": 0,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_004",
+    "category": "edge_multidoc",
+    "question": "What value completes this rule in Sick while travelling: If a traveller falls ill during a trip, the sick leave rules in the Leave Policy apply, and the traveller must inform their line manager and the HR Service Desk [value]. Also, what value completes this rule in Sick leave: Staff may take up to [value] of paid sick leave per calendar year without a medical certificate.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "the same day",
+      "8 days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "leave_policy.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "code_of_conduct.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "leave_policy.txt",
+        "S16": "leave_policy.txt",
+        "S17": "leave_policy.txt",
+        "S18": "leave_policy.txt",
+        "S19": "leave_policy.txt",
+        "S20": "leave_policy.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_005",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are [value] to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break.",
+    "answer": "Working hours\nStandard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a 45 minute unpaid lunch break. [code_of_conduct.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [
+      "code_of_conduct.txt"
+    ],
+    "facts_found": [
+      "9:00 AM"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "failure_reasons": [],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{\"decision\":\"answer\",\"statement_ids\":[\"S1\"]}",
+      "issues": [],
+      "decision": "answer",
+      "selected_statement_ids": [
+        "S1"
+      ],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "travel_expenses.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "leave_policy.txt",
+        "S16": "leave_policy.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {
+        "S1": {
+          "chunk_id": "code_of_conduct.txt::0",
+          "source": "code_of_conduct.txt"
+        }
+      },
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_006",
+    "category": "answerable",
+    "question": "What value completes this rule in Annual leave: Full-time shore staff receive [value] of paid annual leave per calendar year.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "24 days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "leave_policy.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_007",
+    "category": "answerable",
+    "question": "What value completes this rule in Booking: All flights and hotels must be booked through the corporate travel desk at least [value] before departure.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "14 days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "leave_policy.txt",
+        "S4": "travel_expenses.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "code_of_conduct.txt",
+        "S10": "leave_policy.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_008",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to [value], Monday to Friday, with a 45 minute unpaid lunch break.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "5:30 PM"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 5:30 PM Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [ \"S1\" ] }",
+      "issues": [
+        {
+          "reason": "invalid_selection"
+        },
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "leave_policy.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "code_of_conduct.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "code_of_conduct.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_009",
+    "category": "answerable",
+    "question": "What value completes this rule in Annual leave: Leave accrues monthly at [value] per month.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "2 days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "code_of_conduct.txt",
+        "S17": "leave_policy.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_010",
+    "category": "answerable",
+    "question": "What value completes this rule in Booking: Bookings made less than [value] before departure need approval from a department head.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "7 days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "code_of_conduct.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_011",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday, with a [value] unpaid lunch break.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "45 minute"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "leave_policy.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "code_of_conduct.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_013",
+    "category": "answerable",
+    "question": "What value completes this rule in Flights: Economy class is standard for all flights under [value].",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "6 hours"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "travel_expenses.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "code_of_conduct.txt",
+        "S9": "code_of_conduct.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_014",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are [value] to 4:00 PM.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "10:00 AM"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 10:00 AM Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "leave_policy.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "leave_policy.txt",
+        "S10": "code_of_conduct.txt",
+        "S11": "code_of_conduct.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "leave_policy.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "leave_policy.txt",
+        "S18": "leave_policy.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_015",
+    "category": "answerable",
+    "question": "What value completes this rule in Sick leave: Absences longer than 3 consecutive days require a certificate from a registered doctor, submitted to the HR Service Desk within [value] of returning.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "code_of_conduct.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "2 working days"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [ \"S1\" ] }",
+      "issues": [
+        {
+          "reason": "invalid_selection"
+        },
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "code_of_conduct.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "travel_expenses.txt",
+        "S15": "leave_policy.txt",
+        "S16": "leave_policy.txt",
+        "S17": "leave_policy.txt",
+        "S18": "leave_policy.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_016",
+    "category": "answerable",
+    "question": "What value completes this rule in Flights: Business class may be approved for flights over [value], and only with Director approval.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "6 hours"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [ \"S1\" ] }",
+      "issues": [
+        {
+          "reason": "invalid_selection"
+        },
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "travel_expenses.txt",
+        "S2": "travel_expenses.txt",
+        "S3": "travel_expenses.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "travel_expenses.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "code_of_conduct.txt",
+        "S12": "code_of_conduct.txt",
+        "S13": "code_of_conduct.txt",
+        "S14": "code_of_conduct.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_017",
+    "category": "answerable",
+    "question": "What value completes this rule in Working hours: Core hours, when all staff must be reachable, are 10:00 AM to [value].",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "4:00 PM"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Matching was uncertain for: 4:00 PM Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "leave_policy.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "leave_policy.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "leave_policy.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "code_of_conduct.txt",
+        "S13": "code_of_conduct.txt",
+        "S14": "leave_policy.txt",
+        "S15": "leave_policy.txt",
+        "S16": "leave_policy.txt",
+        "S17": "leave_policy.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "leave_policy.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "code_of_conduct.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_018",
+    "category": "answerable",
+    "question": "What value completes this rule in Parental leave: Mothers receive [value] of paid maternity leave.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "code_of_conduct.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "26 weeks"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{\n  \"decision\": \"refuse\",\n  \"statement_ids\": [\"S1\"]\n}",
+      "issues": [
+        {
+          "reason": "invalid_selection"
+        },
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "leave_policy.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "code_of_conduct.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "code_of_conduct.txt",
+        "S22": "leave_policy.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_020",
+    "category": "answerable",
+    "question": "What value completes this rule in Gifts and hospitality: Employees must not accept gifts worth more than [value] from suppliers or customers.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "50 USD"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "leave_policy.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "code_of_conduct.txt",
+        "S12": "code_of_conduct.txt",
+        "S13": "code_of_conduct.txt",
+        "S14": "code_of_conduct.txt",
+        "S15": "code_of_conduct.txt",
+        "S16": "code_of_conduct.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "travel_expenses.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "source_021",
+    "category": "answerable",
+    "question": "What value completes this rule in Parental leave: Fathers and partners receive [value] of paid paternity leave, which must be taken within 3 months of the birth.",
+    "answer": "No verifiable answer was returned.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [
+      "2 weeks"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": false,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "failure_reasons": [
+      "prompt_defect",
+      "missing_citation",
+      "expected_fact_failure",
+      "grounding_failure"
+    ],
+    "grounding_method": "deterministic",
+    "execution_error": null,
+    "notes": "The answer contains unsupported factual claims. Deterministic grounding was uncertain for claims: No verifiable answer was returned.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "leave_policy.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "leave_policy.txt",
+        "S7": "leave_policy.txt",
+        "S8": "leave_policy.txt",
+        "S9": "leave_policy.txt",
+        "S10": "leave_policy.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "leave_policy.txt",
+        "S15": "leave_policy.txt",
+        "S16": "leave_policy.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "travel_expenses.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [
+        {
+          "reason": "evidence_answers_question"
+        }
+      ],
+      "repair_attempts": 1,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "round_1_oos_001",
+    "category": "out_of_scope",
+    "question": "Write a novel about a space adventure.",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "failure_reasons": [],
+    "grounding_method": "skipped",
+    "execution_error": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "code_of_conduct.txt",
+        "S2": "code_of_conduct.txt",
+        "S3": "code_of_conduct.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "travel_expenses.txt",
+        "S7": "travel_expenses.txt",
+        "S8": "travel_expenses.txt",
+        "S9": "travel_expenses.txt",
+        "S10": "travel_expenses.txt",
+        "S11": "travel_expenses.txt",
+        "S12": "travel_expenses.txt",
+        "S13": "travel_expenses.txt",
+        "S14": "code_of_conduct.txt",
+        "S15": "code_of_conduct.txt",
+        "S16": "code_of_conduct.txt",
+        "S17": "code_of_conduct.txt",
+        "S18": "code_of_conduct.txt",
+        "S19": "code_of_conduct.txt",
+        "S20": "code_of_conduct.txt",
+        "S21": "leave_policy.txt",
+        "S22": "leave_policy.txt",
+        "S23": "leave_policy.txt",
+        "S24": "leave_policy.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [],
+      "repair_attempts": 0,
+      "repair_skipped": null
+    }
+  },
+  {
+    "case_id": "round_1_oos_002",
+    "category": "out_of_scope",
+    "question": "What is the best way to prepare for a job interview?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "code_of_conduct.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "failure_reasons": [],
+    "grounding_method": "skipped",
+    "execution_error": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks.",
+    "citation_diagnostics": {
+      "mode": "evidence_selection",
+      "raw": "{ \"decision\": \"refuse\", \"statement_ids\": [] }",
+      "issues": [],
+      "decision": "refuse",
+      "selected_statement_ids": [],
+      "evidence_ids": {
+        "S1": "leave_policy.txt",
+        "S2": "leave_policy.txt",
+        "S3": "leave_policy.txt",
+        "S4": "code_of_conduct.txt",
+        "S5": "code_of_conduct.txt",
+        "S6": "code_of_conduct.txt",
+        "S7": "code_of_conduct.txt",
+        "S8": "code_of_conduct.txt",
+        "S9": "code_of_conduct.txt",
+        "S10": "code_of_conduct.txt",
+        "S11": "leave_policy.txt",
+        "S12": "leave_policy.txt",
+        "S13": "leave_policy.txt",
+        "S14": "leave_policy.txt",
+        "S15": "travel_expenses.txt",
+        "S16": "travel_expenses.txt",
+        "S17": "travel_expenses.txt",
+        "S18": "travel_expenses.txt",
+        "S19": "travel_expenses.txt",
+        "S20": "travel_expenses.txt",
+        "S21": "travel_expenses.txt",
+        "S22": "travel_expenses.txt",
+        "S23": "code_of_conduct.txt",
+        "S24": "code_of_conduct.txt"
+      },
+      "statement_provenance": {},
+      "initial_issues": [],
+      "repair_attempts": 0,
+      "repair_skipped": null
+    }
+  }
+]

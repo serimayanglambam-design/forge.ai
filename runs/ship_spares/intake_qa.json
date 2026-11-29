@@ -1,0 +1,16 @@
+{
+  "questions": [
+    "Who is the primary audience for this AI assistant? Are they primarily procurement officers or a wider group of users?",
+    "Should the assistant's tone be formal and professional, or could it be more conversational to accommodate a broader user base?",
+    "Are there any specific types of requests or scenarios the assistant should refuse, such as requests for information on non-stock items or requests for suppliers outside the network?",
+    "Which aspects of supplier terms are most critical for the assistant to understand and explain, such as delivery terms, minimum order values, or payment terms?",
+    "Are there any specific categories of products or suppliers the assistant should focus on, or should it be able to handle any product and supplier from the provided documents?"
+  ],
+  "answers": [
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)"
+  ]
+}

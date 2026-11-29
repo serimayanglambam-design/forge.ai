@@ -1,0 +1,16 @@
+{
+  "questions": [
+    "What specific aspects of the code of conduct do you want the assistant to focus on, such as compliance, reporting, or training materials?",
+    "Should the assistant be able to provide guidance on interpreting the code of conduct, or is it sufficient to just present the text?",
+    "Is it important for the assistant to handle leave requests for all types of leave (annual, parental, sick, etc.), or should it focus on annual leave only?",
+    "Should the assistant be able to handle travel expense claims, or should it only provide information about the policy?",
+    "Is it necessary for the assistant to have a specific tone or style, or should it be neutral and informative?"
+  ],
+  "answers": [
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)"
+  ]
+}

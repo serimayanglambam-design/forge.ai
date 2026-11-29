@@ -1,0 +1,189 @@
+{
+  "generated": 60,
+  "kept": 26,
+  "dropped": [
+    {
+      "case_id": "round_1_ans_003",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['handling fee 25 USD']"
+    },
+    {
+      "case_id": "round_1_ans_009",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_1_ans_010",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_1_multi_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Minimum order value for discount: 150 USD', 'Payment terms for orders over 2,000 USD: Free freight charges']"
+    },
+    {
+      "case_id": "round_1_multi_002",
+      "reason": "not_truly_multidoc",
+      "detail": "Expected facts do not appear in both source chunks."
+    },
+    {
+      "case_id": "round_1_amb_001",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_1_amb_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_1_amb_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['handling fee 25 USD']"
+    },
+    {
+      "case_id": "round_2_ans_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_005",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_006",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_007",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_008",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_009",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_010",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_multi_002",
+      "reason": "not_truly_multidoc",
+      "detail": "Expected facts do not appear in both source chunks."
+    },
+    {
+      "case_id": "round_2_amb_001",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_amb_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_amb_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['handling fee 25 USD']"
+    },
+    {
+      "case_id": "round_3_ans_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_005",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_006",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_007",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_008",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_009",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_ans_010",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['handling fee 25 USD']"
+    },
+    {
+      "case_id": "round_3_multi_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Minimum order value for discount: 150 USD', 'Payment terms for orders under 150 USD: 25 USD handling fee']"
+    },
+    {
+      "case_id": "round_3_amb_001",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_amb_002",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_3_amb_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    }
+  ],
+  "kept_by_category": {
+    "answerable": 9,
+    "out_of_scope": 15,
+    "edge_ambiguous": 0,
+    "edge_multidoc": 2
+  },
+  "dropped_by_reason": {
+    "fact_not_in_source": 6,
+    "duplicate": 26,
+    "not_truly_multidoc": 2
+  },
+  "rounds_used": 3,
+  "target_met": true
+}
