@@ -47,6 +47,8 @@ def _bullet_list(values: object, empty_text: str = "None recorded.") -> str:
 
 
 def _score_text(value: object) -> str:
+    if value is None:
+        return "unavailable"
     try:
         return f"{float(value):.1%}"
     except (TypeError, ValueError):
@@ -57,7 +59,7 @@ def _failure_counts(results: list[dict[str, Any]]) -> dict[str, int]:
     counts: Counter[str] = Counter()
     for result in results:
         if not result.get("passed"):
-            category = result.get("failure_category") or "uncategorized"
+            category = next(iter(result.get("failure_reasons") or []), None) or result.get("failure_category") or "uncategorized"
             counts[str(category)] += 1
     return dict(counts)
 
@@ -139,6 +141,7 @@ def _markdown_table(rows: list[dict[str, Any]], score_mode: str) -> str:
     score_label = {
         "deterministic": "Optimization score (deterministic)",
         "llm_grounded": "Optimization score (LLM-grounded)",
+        "hybrid_policy": "Optimization score (hybrid policy)",
     }.get(score_mode, "Optimization score")
     lines = [
         f"| Iteration | Passed/total | {score_label} | Change applied | Kept/reverted |",
@@ -331,7 +334,10 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
             else None
         ),
         "pass_rate_type": (
-            "llm_grounded_quality"
+            ({"llm_grounded": "llm_grounded_quality"}.get(
+                evaluation_scores.get("final_quality_mode"),
+                evaluation_scores.get("final_quality_mode") or "llm_grounded_quality",
+            ))
             if has_final_quality_results
             else (
                 str(evaluation_scores.get("optimization_judge_mode"))
@@ -373,6 +379,7 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
                 "case_id": result.get("case_id"),
                 "question": result.get("question"),
                 "failure_category": result.get("failure_category"),
+                "failure_reasons": result.get("failure_reasons", []),
                 "notes": result.get("notes"),
             }
             for result in final_failures
@@ -395,9 +402,21 @@ def write_report(out_dir: str | Path) -> dict[str, Any]:
             f"{_score_text(evaluation_scores.get('final_llm_grounded_quality_score', 'Not recorded'))}",
             "- Optimization evaluation complete: "
             f"{evaluation_scores.get('optimization_evaluation_complete', 'unknown')}",
-            "- LLM-grounded quality evaluation complete: "
+            "- Quality-policy evaluation complete: "
             f"{evaluation_scores.get('quality_evaluation_complete', 'unknown')}",
         ]
+        for phase in ("baseline", "final"):
+            coverage = evaluation_scores.get(f"{phase}_grounding_coverage")
+            if isinstance(coverage, dict):
+                evaluation_lines.append(
+                    f"- {phase.title()} grounding coverage: "
+                    + ", ".join(f"{mode.replace('_', ' ')} {count}" for mode, count in coverage.items())
+                )
+                if evaluation_scores.get(f"{phase}_quality_mode") == "hybrid_policy":
+                    evaluation_lines.append(
+                        f"- {phase.title()} hybrid-policy score: "
+                        f"{_score_text(evaluation_scores.get(f'{phase}_hybrid_policy_score'))}"
+                    )
     else:
         score_mode = "llm_grounded"
         evaluation_lines = [

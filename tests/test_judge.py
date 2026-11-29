@@ -641,3 +641,42 @@ def test_judge_selftest_cli_defaults_to_deterministic_and_supports_llm(
     assert llm_result.exit_code == 0
     assert json.loads(llm_result.stdout)["mode"] == "llm_grounded"
     assert modes == [False, True]
+
+
+
+@pytest.mark.parametrize(("question", "fact", "answer", "expected"), [
+    ("When does the workshop open?", "9 a.m.", "The workshop is open from 09:00 to 17:30.", "match"),
+    ("When does the workshop open?", "9 a.m.", "The workshop is open from 08:00 to 09:00.", "mismatch"),
+    ("When does the workshop close?", "5:30 PM", "The workshop is open from 09:00 to 17:30.", "match"),
+    ("When does the workshop close?", "5:30 PM", "The workshop is open from 17:30 to 20:00.", "mismatch"),
+    ("The workshop is open from [value] to 5:30 PM.", "9:00 AM",
+     "The workshop is open from 9:00 AM to 5:30 PM.", "match"),
+    ("When does the workshop open?", "9:00 AM", "The library is open from 09:00 to 17:30.", "uncertain"),
+])
+def test_clock_fact_matches_only_the_requested_endpoint(question, fact, answer, expected):
+    assert judge._match_expected_fact(fact, answer, question) == expected
+
+
+def test_transport_error_never_reaches_llm_grounding(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Execution error reached the LLM grounding judge")
+
+    monkeypatch.setattr(judge, "call_json", unexpected)
+    response = _response("Error: timed out").model_copy(update={"execution_error": "ReadTimeout: timed out"})
+    result = judge.judge_case(_case(expected_sources=["policy.txt"]), response, [
+        _chunk("policy.txt", "Policy evidence."),
+    ], use_llm=True)
+    assert result.retrieval_ok
+    assert result.grounding_method == "execution_error"
+    assert result.failure_reasons == ["execution_error"]
+    assert result.llm_grounded is None and not result.passed
+
+
+def test_wrong_refusal_preserves_missing_citation_as_secondary():
+    response = _response("Cannot answer.").model_copy(update={"refused": True})
+    result = judge.judge_case(
+        _case(expected_sources=["policy.txt"], expected_key_facts=["20 days"]),
+        response, [_chunk("policy.txt", "Staff get 20 days.")], use_llm=False,
+    )
+    assert result.failure_reasons[:2] == ["incorrect_refusal", "missing_citation"]
+    assert "expected_fact_failure" in result.failure_reasons

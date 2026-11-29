@@ -21,6 +21,7 @@ class OutputContract(BaseModel):
     refusal_phrase: str = "I can't answer that from the provided documents."
     max_words: int = 150
     structured_citations: bool = False
+    evidence_selection: bool = False
 
 class AgentDefinition(BaseModel):
     name: str
@@ -130,6 +131,9 @@ class JudgedCase(BaseModel):
     failure_category: Literal[
         "retrieval_miss", "prompt_defect", "hallucination", "wrong_refusal"
     ] | None
+    failure_reasons: list[str] = Field(default_factory=list)
+    grounding_method: Literal["deterministic", "llm", "skipped", "execution_error"] | None = None
+    execution_error: str | None = None
     notes: str
     citation_diagnostics: dict[str, object] | None = None
 

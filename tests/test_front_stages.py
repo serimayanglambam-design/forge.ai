@@ -600,5 +600,48 @@ def test_intake_requirements_prompt_sets_document_grounded_constraints() -> None
     assert "one sentence stating what questions" in prompt
     assert "5 to 8 specific, relevant topics supported by the document evidence" in prompt
     assert '"unsupported_topics"' in prompt
-    assert "explicit restrictions stated by the requester" in prompt
+    assert "specific discussion restrictions explicitly stated" in prompt
     assert "Do not put an in-scope topic here merely because the documents do not support it" in prompt
+
+
+
+def test_intake_removes_policy_derived_refusals_and_untrusted_markers():
+    requirements = _requirements(
+        must_answer_topics=["Equipment limits"],
+        must_refuse_topics=["equipment operation", "account recovery"],
+        groundability_notes="Explicit requester restriction: equipment operation",
+    )
+    result = intake._reconcile_requirements(
+        requirements,
+        "Explain the equipment rules. Operators must not operate equipment over capacity. "
+        "Operators must not discuss equipment operation in public.",
+        ["Do not discuss account recovery."],
+    )
+    assert result.must_refuse_topics == ["account recovery"]
+    assert result.must_answer_topics == ["Equipment limits"]
+    assert "Explicit requester restriction: equipment operation" not in result.groundability_notes
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_groundability_rechecks_narrow_topic_against_verified_parent_evidence(monkeypatch, verified):
+    evidence = "Equipment must be returned within 14 days."
+    calls = []
+
+    def check(prompt, variables, schema):
+        calls.append(variables)
+        if variables["topic"] == "Equipment policy":
+            return TopicCheck(supported=True, evidence=evidence, reason="Policy supplied.")
+        if "Verified evidence from a related supported topic" in variables["excerpts"]:
+            assert evidence in variables["excerpts"]
+            return TopicCheck(supported=True, evidence=evidence if verified else "An invented return period.", reason="Recheck.")
+        return TopicCheck(supported=False, evidence="", reason="Topic not found.")
+
+    monkeypatch.setattr(groundability, "call_json", check)
+    result = groundability.check_groundability(
+        _requirements(must_answer_topics=["Equipment returns", "Equipment policy"]),
+        [_doc()], [Chunk(chunk_id="records.txt::0", doc_id="records.txt", text=evidence)],
+    )
+    assert len(calls) == 3
+    assert result.unsupported_topics == []
+    assert ("Targeted groundability recheck supported" in result.groundability_notes) == verified
+    assert ("Uncertain groundability: Equipment returns" in result.groundability_notes) != verified

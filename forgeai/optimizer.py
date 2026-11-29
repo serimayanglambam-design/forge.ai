@@ -26,9 +26,12 @@ from forgeai.schemas import (
 logger = logging.getLogger(__name__)
 
 _FAILURE_ORDER = (
+    "execution_error",
     "retrieval_miss",
-    "citation_failure",
     "incorrect_refusal",
+    "invalid_evidence_id",
+    "unsupported_claim",
+    "missing_citation",
     "grounding_failure",
     "expected_fact_failure",
     "prompt_defect",
@@ -114,15 +117,24 @@ def _build_agent(definition: AgentDefinition, docs_dir: str) -> Agent:
 
 
 def _failure_cause(result: JudgedCase) -> str:
+    if result.failure_reasons:
+        return result.failure_reasons[0]
+    if result.execution_error:
+        return "execution_error"
     if not result.retrieval_ok or result.failure_category == "retrieval_miss":
         return "retrieval_miss"
-    if not result.citation_ok:
-        return "citation_failure"
     if (
         not result.refusal_ok
         or result.failure_category == "wrong_refusal"
     ):
         return "incorrect_refusal"
+    issues = {item["reason"] for item in (result.citation_diagnostics or {}).get("issues", [])}
+    if "unknown_evidence_id" in issues:
+        return "invalid_evidence_id"
+    if issues.intersection({"unsupported_claim", "question_placeholder"}):
+        return "unsupported_claim"
+    if not result.citation_ok:
+        return "missing_citation"
     if (
         not result.numbers_grounded
         or result.llm_grounded is False
@@ -146,6 +158,34 @@ def _failure_counts(results: list[JudgedCase]) -> dict[str, int]:
         for category in _FAILURE_ORDER
         if counts[category]
     }
+
+
+def _grounding_coverage(results: list[JudgedCase] | None) -> dict[str, int] | None:
+    if results is None:
+        return None
+    counts = Counter(result.grounding_method or "skipped" for result in results)
+    return {key: counts[key] for key in ("llm", "deterministic", "skipped", "execution_error")}
+
+
+def _quality_mode(results: list[JudgedCase] | None) -> str | None:
+    coverage = _grounding_coverage(results)
+    if coverage is None:
+        return None
+    if not coverage["llm"]:
+        return "deterministic"
+    # Refusals can be checked without a factual grounding verdict. A skipped
+    # non-refusal or an execution error leaves the LLM policy incomplete.
+    fully_judged = all(
+        result.grounding_method == "llm" or (
+            result.grounding_method == "skipped" and result.refused and result.refusal_ok
+        )
+        for result in results
+    )
+    return "llm_grounded" if fully_judged else "hybrid_policy"
+
+
+def _quality_score(results: list[JudgedCase] | None, mode: str) -> float | None:
+    return _score_pass_rate(results) if results is not None and _quality_mode(results) == mode else None
 
 
 def _failed_case_ids(results: list[JudgedCase]) -> list[str]:
@@ -245,7 +285,9 @@ def _try_patch(
         )
 
     elif category in {
-        "citation_failure",
+        "missing_citation",
+        "invalid_evidence_id",
+        "unsupported_claim",
         "incorrect_refusal",
         "grounding_failure",
         "expected_fact_failure",
@@ -253,7 +295,9 @@ def _try_patch(
         field = "system_prompt"
         old_value = definition.system_prompt
         rule = {
-            "citation_failure": _CITATION_RULE,
+            "missing_citation": _CITATION_RULE,
+            "invalid_evidence_id": "For structured answers, use only the bare ID from the Evidence ID field.",
+            "unsupported_claim": "Copy complete, responsive source statements. Resolve question blanks from the source instead of copying them.",
             "incorrect_refusal": _REFUSAL_RULE,
             "grounding_failure": _GROUNDING_RULE,
             "expected_fact_failure": _EXPECTED_FACT_RULE,
@@ -268,12 +312,15 @@ def _try_patch(
             update={"system_prompt": new_value},
             deep=True,
         )
-        reason = (
+        reason = {
+            "invalid_evidence_id": "Clarify the structured evidence ID field.",
+            "unsupported_claim": "Clarify the source-statement requirement.",
+        }.get(category) or (
             "Strengthen factual grounding instructions."
             if category == "grounding_failure"
             else (
                 "Clarify evidence-based source citations."
-                if category == "citation_failure"
+                if category == "missing_citation"
                 else (
                     "Clarify when the assistant should answer versus refuse."
                     if category == "incorrect_refusal"
@@ -598,15 +645,11 @@ def optimize(
     current_optimization_results = baseline_optimization_results
     current_score = baseline_optimization_score
     current_failures = _failure_counts(current_optimization_results)
-    optimization_mode = "llm_grounded" if use_llm_judge else "deterministic"
+    optimization_mode = (_quality_mode(baseline_quality_results) or "deterministic") if use_llm_judge else "deterministic"
     baseline_deterministic_score = _score_pass_rate(
         baseline_deterministic_results
     )
-    baseline_quality_score = (
-        _score_pass_rate(baseline_quality_results)
-        if baseline_quality_results is not None
-        else None
-    )
+    baseline_quality_score = _quality_score(baseline_quality_results, "llm_grounded")
     baseline_message = (
         f"[opt] baseline: optimization score={current_score:.3f} "
         f"({optimization_mode}); deterministic score="
@@ -822,12 +865,13 @@ def optimize(
             candidate_results,
             records,
         )
-        quality_detail = (
-            f"; candidate LLM-grounded quality="
-            f"{_score_pass_rate(candidate_quality_results):.3f}"
-            if candidate_quality_results is not None
-            else ""
-        )
+        candidate_llm_score = _quality_score(candidate_quality_results, "llm_grounded")
+        candidate_hybrid_score = _quality_score(candidate_quality_results, "hybrid_policy")
+        quality_detail = ""
+        if candidate_llm_score is not None:
+            quality_detail = f"; candidate LLM-grounded quality={candidate_llm_score:.3f}"
+        elif candidate_hybrid_score is not None:
+            quality_detail = f"; candidate hybrid-policy quality={candidate_hybrid_score:.3f}"
         after_message = (
             f"[opt] iteration {iteration}: optimization score "
             f"{current_score:.3f} -> {candidate_score:.3f} "
@@ -846,11 +890,9 @@ def optimize(
                 "optimization_score_before": current_score,
                 "optimization_score_after": candidate_score,
                 "deterministic_score": candidate_deterministic_score,
-                "candidate_llm_grounded_quality_score": (
-                    _score_pass_rate(candidate_quality_results)
-                    if candidate_quality_results is not None
-                    else None
-                ),
+                "candidate_llm_grounded_quality_score": candidate_llm_score,
+                "candidate_hybrid_policy_score": candidate_hybrid_score,
+                "candidate_grounding_coverage": _grounding_coverage(candidate_quality_results),
                 "status": "reverted" if reverted else "kept",
             },
         )
@@ -887,11 +929,10 @@ def optimize(
                     budget.record_evaluation(len(cases), 0, complete=False)
                     final_quality_results = None
 
-        final_quality_score = (
-            _score_pass_rate(final_quality_results)
-            if final_quality_results is not None
-            else None
-        )
+        final_quality_score = _quality_score(final_quality_results, "llm_grounded")
+        final_mode = _quality_mode(final_quality_results)
+        if use_llm_judge and final_mode is not None and final_mode != optimization_mode:
+            optimization_mode = "hybrid_policy"
         final_deterministic_score = _score_pass_rate(
             current_deterministic_results
         )
@@ -930,6 +971,12 @@ def optimize(
             "final_deterministic_score": final_deterministic_score,
             "baseline_llm_grounded_quality_score": baseline_quality_score,
             "final_llm_grounded_quality_score": final_quality_score,
+            "baseline_hybrid_policy_score": _quality_score(baseline_quality_results, "hybrid_policy"),
+            "final_hybrid_policy_score": _quality_score(final_quality_results, "hybrid_policy"),
+            "baseline_quality_mode": _quality_mode(baseline_quality_results),
+            "final_quality_mode": final_mode,
+            "baseline_grounding_coverage": _grounding_coverage(baseline_quality_results),
+            "final_grounding_coverage": _grounding_coverage(final_quality_results),
             "early_stopping_reason": (
                 budget.exhaustion_reason
                 if budget is not None and budget.budget_exhausted

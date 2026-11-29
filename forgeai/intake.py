@@ -22,18 +22,16 @@ _TOPIC_STOPWORDS = frozenset(
 _RESTRICTION_PATTERNS = (
     re.compile(
         r"\b(?:do\s+not|don't|never|must\s+not|must\s+never|should\s+not|"
-        r"should\s+never|prohibit(?:ed)?|forbid(?:den)?|exclude)\s+"
-        r"(?:(?:answer|discuss|cover|handle|provide|include|address|reveal|"
-        r"respond\s+to|assist\s+with)\s+)?"
-        r"(?:(?:any\s+)?(?:questions?|requests?|topics?|subjects?|information)"
-        r"\s+(?:about|on|regarding|concerning|related\s+to|for)\s+)?"
+        r"should\s+never|exclude)\s+"
+        r"(?:answer|discuss|explain|cover|address|respond\s+to|provide\s+information\s+about)\s+"
+        r"(?:(?:any\s+)?(?:questions?|requests?|topics?|subjects?|information)\s+"
+        r"(?:about|on|regarding|concerning|related\s+to|for)\s+)?"
         r"(?P<topic>[^.!?;\n]+)",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:must|should)\s+refuse\s+(?:(?:to\s+)?answer\s+)?"
-        r"(?:(?:questions?|requests?|topics?)\s+"
-        r"(?:about|on|regarding|concerning|related\s+to|for)\s+)?"
+        r"\b(?:must|should)\s+refuse\s+(?:to\s+(?:answer|discuss|explain)\s+|"
+        r"(?:questions?|requests?|topics?)\s+(?:about|on|regarding|concerning)\s+)"
         r"(?P<topic>[^.!?;\n]+)",
         re.IGNORECASE,
     ),
@@ -145,6 +143,11 @@ def _explicit_restrictions(texts: list[str]) -> list[str]:
     for text in texts:
         for pattern in _RESTRICTION_PATTERNS:
             for match in pattern.finditer(text):
+                prefix = re.split(r"[.!?;\n]", text[:match.start()])[-1].strip()
+                imperative = re.fullmatch(r"(?:please|(?:yes|no|for the assistant)\s*,)?", prefix, re.I)
+                assistant_subject = re.search(r"\b(?:assistant|agent|bot|chatbot|you)\s*$", prefix, re.I)
+                if not (imperative or assistant_subject):
+                    continue
                 topic = _clean_restriction(match.group("topic"))
                 if topic and not any(
                     _topics_overlap(topic, existing) for existing in restrictions
@@ -170,7 +173,10 @@ def _reconcile_requirements(
     must_answer = list(dict.fromkeys(result.must_answer_topics))
     must_refuse = list(dict.fromkeys(result.must_refuse_topics))
     unsupported = list(dict.fromkeys(result.unsupported_topics))
-    notes = result.groundability_notes
+    notes = "\n".join(
+        line for line in result.groundability_notes.splitlines()
+        if not line.lstrip().casefold().startswith("explicit requester restriction:")
+    )
 
     for restriction in explicit_restrictions:
         matching_answers = [
@@ -246,7 +252,11 @@ def _reconcile_requirements(
             f"derived without Q&A: {question_error}",
         )
     result.must_answer_topics = must_answer
-    result.must_refuse_topics = must_refuse
+    generic_refusals = [
+        topic for topic in must_refuse if topic.strip().rstrip(".").casefold()
+        == _FALLBACK_REFUSAL.rstrip(".").casefold()
+    ]
+    result.must_refuse_topics = list(dict.fromkeys([*explicit_restrictions, *generic_refusals]))
     result.unsupported_topics = unsupported
     result.groundability_notes = notes
     return result

@@ -4,7 +4,7 @@ import logging
 import re
 from pathlib import Path
 
-from forgeai.llm import call_json
+from forgeai.llm import BudgetExceeded, call_json
 from forgeai.loader import Chunk, Doc, chunk_all
 from forgeai.retrieval import Retriever
 from forgeai.schemas import Requirements, RetrievalConfig, TopicCheck
@@ -240,6 +240,7 @@ def check_groundability(
     refuse_topics = list(result.must_refuse_topics)
     explicit_restrictions = _explicit_restrictions(result)
     supported_count = 0
+    supported_evidence: list[str] = []
     unsupported_count = 0
     uncertain_topics: list[str] = []
     explicitly_restricted_count = 0
@@ -340,6 +341,7 @@ def check_groundability(
 
         if status == "supported":
             supported_count += 1
+            supported_evidence.append(evidence)
             answer_topics.append(topic)
             unsupported_topics = _remove_overlapping(unsupported_topics, topic)
             refuse_topics = _remove_overlapping(
@@ -404,6 +406,53 @@ def check_groundability(
             if evidence and _evidence_is_verifiable(evidence, passage_text):
                 detail += f" Evidence reviewed: {evidence}"
             notes = _append_note(notes, detail)
+
+    # One extra targeted check at most. A supported parent quote is a
+    # retrieval cue, not proof that the narrower question is answerable.
+    for topic in list(unsupported_topics):
+        generic = {"handling", "policy", "procedure", "guideline", "requirement", "rule"}
+        cue_words = {
+            word.removesuffix("s").removesuffix("ed") for word in _content_words(topic)
+            if len(word) >= 4 and word.removesuffix("s") not in generic
+        }
+        parent_quote = next((
+            quote for quote in supported_evidence
+            if cue_words.intersection(word.removesuffix("s").removesuffix("ed") for word in _content_words(quote))
+        ), None)
+        if parent_quote is None:
+            continue
+        try:
+            bundle, passages = _evidence_bundle(topic, docs, chunks, retriever)
+            supplied = parent_quote + "\n" + passages
+            check = call_json(
+                "groundability_topic.md",
+                {"topic": topic, "excerpts": (
+                    "Verified evidence from a related supported topic. Check whether it directly "
+                    "answers the narrower topic:\n" + parent_quote + "\n" + bundle
+                )},
+                TopicCheck,
+            )
+            quote_words = {word.removesuffix("s").removesuffix("ed") for word in _content_words(check.evidence)}
+            supported = (
+                check.supported and cue_words.issubset(quote_words)
+                and _evidence_is_verifiable(check.evidence, supplied)
+            )
+        except BudgetExceeded:
+            raise
+        except Exception:
+            logger.exception("Targeted groundability recheck failed for %r", topic)
+            supported = False
+        unsupported_topics.remove(topic)
+        answer_topics.append(topic)
+        unsupported_count -= 1
+        if supported:
+            supported_count += 1
+            note = f"Targeted groundability recheck supported {topic}. Evidence: {check.evidence}"
+        else:
+            uncertain_topics.append(topic)
+            note = f"Uncertain groundability: {topic}. UNCERTAIN: targeted recheck did not establish support."
+        notes = _append_note(notes, note)
+        break
 
     checked_count = supported_count + unsupported_count + len(uncertain_topics)
     summary = (

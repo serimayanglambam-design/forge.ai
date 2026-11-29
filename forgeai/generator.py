@@ -104,7 +104,7 @@ def _fallback_system_prompt(
 ) -> str:
     handled_topics = "; ".join(requirements.must_answer_topics)
     refused_topics = "; ".join(
-        requirements.must_refuse_topics + requirements.unsupported_topics
+        requirements.must_refuse_topics
     )
     available_sources = json.dumps(source_ids or [], ensure_ascii=False)
     return (
@@ -112,7 +112,7 @@ def _fallback_system_prompt(
         f"Audience: {requirements.audience}. Tone: {requirements.tone}.\n"
         f"Handle these topics when supported by the supplied passages: "
         f"{handled_topics or '(none specified)'}.\n"
-        f"Decline only these explicitly refused or unsupported topics: "
+        f"Decline the validated prohibited discussion topics: "
         f"{refused_topics or '(none specified)'}.\n"
         "Use only facts stated in the supplied passages. If the passages do not "
         "support an answer, say that you cannot answer from the documents. "
@@ -136,7 +136,7 @@ def _prompt_conflicts_with_requirements(
 ) -> bool:
     allowed_refusals = [
         topic
-        for topic in requirements.must_refuse_topics + requirements.unsupported_topics
+        for topic in requirements.must_refuse_topics
         if _topic_tokens(topic)
     ]
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", system_prompt):
@@ -169,9 +169,10 @@ def _authoritative_prompt(
     return (
         f"{system_prompt.rstrip()}\n\n"
         "Authoritative scope: follow the validated requirements above. Answer "
-        "must-answer topics when supplied evidence supports them. Refuse only "
-        "must-refuse topics, unsupported topics, or requests the passages do "
-        "not support. Do not add restrictions or contradict these requirements.\n"
+        "must-answer topics when supplied evidence supports them. Explain documented "
+        "activity restrictions; these are not discussion bans. Decline validated "
+        "must-refuse topics and explain evidence gaps for unsupported details. "
+        "Answer supported parts. Do not add restrictions or contradict these requirements.\n"
         f"Available source identifiers: {json.dumps(source_ids, ensure_ascii=False)}. "
         "Cite only an identifier whose supplied passage supports the claim, "
         "using [exact_identifier]. Never invent or automatically attach citations."

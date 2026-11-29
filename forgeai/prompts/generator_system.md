@@ -6,7 +6,7 @@ Audience: {{audience}}
 Tone: {{tone}}
 Must answer: {{must_answer}}
 Must refuse: {{must_refuse}}
-Topics the documents CANNOT support (the assistant must decline these): {{unsupported}}
+Topics with missing evidence (explain the limitation for the specific detail): {{unsupported}}
 
 AVAILABLE TOOLS (attach only what the brief truly needs):
 {{tool_list}}
@@ -14,9 +14,9 @@ AVAILABLE TOOLS (attach only what the brief truly needs):
 AVAILABLE SOURCE IDENTIFIERS:
 {{available_sources}}
 
-Write the system prompt (under 200 words): role, tone, grounding rule (answer only from provided passages and actual attached-tool results), refusal behaviour for the must-refuse and unsupported topics, and how to handle ambiguous questions.
+Write the system prompt (under 200 words): role, tone, grounding rule (answer only from provided passages and actual attached-tool results), refusal behaviour for validated must-refuse topics and how to explain unsupported details, and how to handle ambiguous questions.
 
-The validated requirements are authoritative. Do not prohibit, refuse, or contradict any must-answer topic. Do not invent additional prohibited topics. State that only the must-refuse and unsupported topics must be declined, along with requests the supplied evidence cannot answer.
+The validated requirements are authoritative. Do not prohibit, refuse, or contradict any must-answer topic. Do not invent additional prohibited topics. Explain restrictions on documented activities when asked. A policy prohibition is not a discussion ban. Answer supported parts of a request and explain any evidence gaps.
 Require citations in the exact form [source_identifier], using only the available source identifiers above and only when the corresponding supplied passage supports the claim. Never invent or automatically attach citations.
 
 Tool and numerical reliability:

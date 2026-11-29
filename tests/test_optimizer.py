@@ -110,11 +110,12 @@ def _mock_judging(
     monkeypatch.setattr(
         optimizer,
         "judge_answers",
-        lambda agent, cases, answers, use_llm, **kwargs: judge_results(
-            agent,
-            cases,
-            use_llm,
-        ),
+        lambda agent, cases, answers, use_llm, **kwargs: [
+            result.model_copy(update={
+                "grounding_method": result.grounding_method or ("llm" if use_llm else "deterministic"),
+            })
+            for result in judge_results(agent, cases, use_llm)
+        ],
     )
 
 
@@ -496,7 +497,7 @@ def test_optimizer_classifies_distinct_evaluation_failure_causes() -> None:
 
     assert optimizer._failure_counts(results) == {
         "retrieval_miss": 1,
-        "citation_failure": 1,
+        "missing_citation": 1,
         "incorrect_refusal": 1,
         "grounding_failure": 1,
         "expected_fact_failure": 1,
@@ -504,7 +505,7 @@ def test_optimizer_classifies_distinct_evaluation_failure_causes() -> None:
     }
 
     representative_failures = optimizer._formatted_failures(results)
-    for cause in optimizer._FAILURE_ORDER[:5]:
+    for cause in ("retrieval_miss", "missing_citation", "incorrect_refusal", "grounding_failure", "expected_fact_failure"):
         assert f"Classified cause: {cause}" in representative_failures
     assert "Question for prompt?" not in representative_failures
 
@@ -519,7 +520,7 @@ def test_optimizer_uses_a_specific_deduplicated_citation_patch(
 
     patch = optimizer._try_patch(
         _definition(),
-        "citation_failure",
+        "missing_citation",
         [citation_failure],
         1,
         0.0,
@@ -534,7 +535,7 @@ def test_optimizer_uses_a_specific_deduplicated_citation_patch(
     assert change.failures_addressed == ["citation"]
     assert optimizer._try_patch(
         _definition(),
-        "citation_failure",
+        "missing_citation",
         [citation_failure],
         2,
         0.0,
@@ -655,3 +656,40 @@ def test_budget_stop_preserves_best_fully_evaluated_definition(
     assert scores["quality_evaluation_complete"] is False
     assert scores["final_optimization_score"] == 0.05
     assert scores["final_llm_grounded_quality_score"] is None
+
+
+
+def test_optimizer_distinguishes_structured_failures_and_errors():
+    results = [
+        _result("invalid", False).model_copy(update={
+            "failure_reasons": ["invalid_evidence_id", "missing_citation"],
+        }),
+        _result("unsupported", False).model_copy(update={
+            "failure_reasons": ["unsupported_claim", "grounding_failure"],
+        }),
+        _result("execution", False).model_copy(update={
+            "failure_reasons": ["execution_error"], "retrieval_ok": False,
+        }),
+        _result("refusal", False).model_copy(update={
+            "failure_reasons": ["incorrect_refusal", "missing_citation"],
+        }),
+    ]
+    assert optimizer._failure_counts(results) == {
+        "invalid_evidence_id": 1, "unsupported_claim": 1,
+        "execution_error": 1, "incorrect_refusal": 1,
+    }
+
+
+def test_quality_score_requires_real_coverage():
+    llm = _result("llm", True).model_copy(update={"grounding_method": "llm"})
+    deterministic = _result("deterministic", False).model_copy(update={"grounding_method": "deterministic"})
+    skipped = _result("refusal", True).model_copy(update={"grounding_method": "skipped", "refused": True})
+    error = _result("error", False).model_copy(update={"grounding_method": "execution_error"})
+    mixed = [llm, deterministic, skipped, error]
+    assert optimizer._grounding_coverage(mixed) == {
+        "llm": 1, "deterministic": 1, "skipped": 1, "execution_error": 1,
+    }
+    assert optimizer._quality_score(mixed, "llm_grounded") is None
+    assert optimizer._quality_score(mixed, "hybrid_policy") == 0.5
+    assert optimizer._quality_score([deterministic], "llm_grounded") is None
+    assert optimizer._quality_score([llm, skipped], "llm_grounded") == 1.0

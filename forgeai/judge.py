@@ -751,7 +751,9 @@ def _time_ranges(text: str) -> list[tuple[tuple[int, int], str]]:
         assume_24_hour = (
             not start_meridiem
             and not end_meridiem
-            and (start_hour > 12 or end_hour > 12)
+            and (start_hour > 12 or end_hour > 12 or (
+                re.match(r"0\d:", start_text) and re.match(r"0\d:", end_text)
+            ))
         )
         start = _parse_time_atom(start_text, assume_24_hour)
         end = _parse_time_atom(end_text, assume_24_hour)
@@ -815,6 +817,71 @@ def _match_time_range(
     return "match"
 
 
+_CLOCK_VALUE = r"(?:[01]?\d|2[0-3])(?::[0-5]\d(?:\s*[ap]\.?m\.?)?|\s*[ap]\.?m\.?)"
+_CLOCK_PATTERN = re.compile(rf"(?<![\w:]){_CLOCK_VALUE}(?![\w:])", re.I)
+
+
+def _match_clock_fact(expected_fact: str, answer: str, question: str) -> FactMatch | None:
+    if not _CLOCK_PATTERN.fullmatch(expected_fact):
+        return None
+    expected = _parse_time_atom(expected_fact, assume_24_hour=True)
+    if expected is None:
+        return "mismatch"
+
+    # A cloze question exposes which endpoint is requested and the other
+    # endpoint anchors the range to the rule in the question.
+    joiner = r"\s*(?:to|until|through|[-\u2013\u2014])\s*"
+    question = re.sub(r"^What value completes this rule(?: in [^:]+)?:\s*", "", question, flags=re.I)
+    start_gap = re.search(rf"\[value\]{joiner}({_CLOCK_VALUE})", question, re.I)
+    end_gap = re.search(rf"({_CLOCK_VALUE}){joiner}\[value\]", question, re.I)
+    start_cue = re.search(r"\b(?:start|starts|begin|begins|open|opens|opening)\b", question, re.I)
+    end_cue = re.search(r"\b(?:end|ends|close|closes|closing|finish|finishes|until)\b", question, re.I)
+    endpoint = None
+    if start_gap or (not end_gap and start_cue and not end_cue):
+        endpoint = 0
+    elif end_gap or (end_cue and not start_cue):
+        endpoint = 1
+    anchor = start_gap or end_gap
+    counterpart = _parse_time_atom(anchor[1], assume_24_hour=True) if anchor else None
+    subject = question[:anchor.start()] if anchor else question
+    subject = re.sub(r"\b(?:when|what|does|do|did|will)\b", " ", subject, flags=re.I)
+    query_context = _time_context_tokens(subject) - {
+        "value", "at", "start", "begin", "open", "opening",
+        "end", "close", "closing", "finish", "finishe", "until",
+    }
+    answer = _CITATION_PATTERN.sub("", answer).strip()
+    direct = answer.rstrip(".").strip()
+    if _CLOCK_PATTERN.fullmatch(direct):
+        return "match" if _parse_time_atom(direct, assume_24_hour=True) == expected else "mismatch"
+
+    matching_values: list[int] = []
+    # Remove punctuation internal to meridiems before splitting statements.
+    answer = re.sub(r"\b([ap])\.m\.?(?!\w)", r"\1m", answer, flags=re.I)
+    for statement in _split_statements(answer):
+        context = _time_context_tokens(statement)
+        if query_context and not query_context.issubset(context):
+            continue
+        ranges = _time_ranges(statement)
+        if ranges:
+            if endpoint is not None:
+                matching_values.extend(
+                    pair[endpoint] for pair, _ in ranges
+                    if counterpart is None or pair[1 - endpoint] == counterpart
+                )
+            continue
+        clocks = list(_CLOCK_PATTERN.finditer(statement))
+        if len(clocks) == 1:
+            pattern = r"\b(?:end|ends|close|closes|closing|finish|finishes|until)\b" if endpoint == 0 else r"\b(?:start|starts|begin|begins|open|opens|opening)\b"
+            if endpoint is not None and re.search(pattern, statement, re.I):
+                continue
+            value = _parse_time_atom(clocks[0].group(), assume_24_hour=True)
+            if value is not None:
+                matching_values.append(value)
+    if not matching_values:
+        return "uncertain"
+    return "match" if set(matching_values) == {expected} else "mismatch"
+
+
 def _match_expected_fact(
     expected_fact: str,
     answer: str,
@@ -824,6 +891,9 @@ def _match_expected_fact(
         expected_fact = normalize_expected_fact(expected_fact)
     except ValueError:
         return "mismatch"
+    clock_match = _match_clock_fact(expected_fact, answer, question)
+    if clock_match is not None:
+        return clock_match
     time_match = _match_time_range(expected_fact, answer, question)
     if time_match is not None:
         return time_match
@@ -962,9 +1032,15 @@ def _match_expected_fact(
 
 
 def _number_values(text: str) -> set[str]:
-    return {
+    numeric_text = _CITATION_PATTERN.sub(" ", text)
+    clocks = {
+        f"clock:{minute}"
+        for match in _CLOCK_PATTERN.finditer(numeric_text)
+        if (minute := _parse_time_atom(match.group(), assume_24_hour=True)) is not None
+    }
+    return clocks | {
         format(quantity.value.normalize(), "f")
-        for quantity in _extract_quantities(text)
+        for quantity in _extract_quantities(_CLOCK_PATTERN.sub(" ", numeric_text))
     }
 
 
@@ -1015,6 +1091,11 @@ def judge_case(
     use_llm: bool = True,
 ) -> JudgedCase:
     """Evaluate one response, applying deterministic checks before the LLM judge."""
+    if response.execution_error or (not response.sources and response.answer == "Error: timed out"):
+        return _failed_judgment(
+            case, RuntimeError(response.execution_error or "timed out"), response, retrieved_chunks
+        )
+
     fact_matches = {
         fact: _match_expected_fact(fact, response.answer, case.question)
         for fact in case.expected_key_facts
@@ -1078,6 +1159,7 @@ def judge_case(
         else not response.refused and not facts_missing
     )
 
+    grounding_method = "skipped" if response.refused else "deterministic"
     llm_grounded: bool | None = None
     llm_error: str | None = None
     needs_llm_grounding = use_llm and not response.refused and (
@@ -1103,6 +1185,7 @@ def judge_case(
                 )
             )
             llm_grounded = verdict.verdict == "supported"
+            grounding_method = "llm"
         except Exception as error:
             logger.exception("Groundedness judge call failed for case %s", case.id)
             if _is_timeout(error):
@@ -1146,6 +1229,31 @@ def judge_case(
             uncertain_claims
         )
 
+    reasons = []
+    if not passed:
+        if not retrieval_ok:
+            reasons.append("retrieval_miss")
+        if not refusal_ok:
+            reasons.append("incorrect_refusal")
+        issue_reasons = {item["reason"] for item in (response.citation_diagnostics or {}).get("issues", [])}
+        if "unknown_evidence_id" in issue_reasons:
+            reasons.append("invalid_evidence_id")
+        if issue_reasons.intersection({"unsupported_claim", "question_placeholder", "irrelevant_statement", "incomplete_statement_selection"}):
+            reasons.append("unsupported_claim")
+        if issue_reasons.intersection({"invalid_structured_answer", "invalid_refusal_or_empty_answer", "invalid_selection", "evidence_answers_question", "selection_exceeds_word_limit"}):
+            reasons.append("prompt_defect")
+        if "missing_citation" in issue_reasons or (
+            case.category != "out_of_scope"
+            and any(source not in response.sources for source in case.expected_sources)
+        ):
+            reasons.append("missing_citation")
+        if facts_missing:
+            reasons.append("expected_fact_failure")
+        if not grounded:
+            reasons.append("grounding_failure")
+        if not reasons:
+            reasons.append("prompt_defect")
+
     return JudgedCase(
         case_id=case.id,
         category=case.category,
@@ -1168,22 +1276,28 @@ def judge_case(
         failure_category=failure_category,
         notes=notes,
         citation_diagnostics=response.citation_diagnostics,
+        grounding_method=grounding_method,
+        failure_reasons=reasons,
     )
 
 
-def _failed_judgment(case: EvalCase, error: Exception) -> JudgedCase:
+def _failed_judgment(
+    case: EvalCase, error: Exception, response: AgentResponse | None = None,
+    retrieved_chunks: list[Chunk] | None = None,
+) -> JudgedCase:
     detail = " ".join(str(error).split())
+    retrieved_sources = list(dict.fromkeys(chunk.doc_id for chunk in retrieved_chunks or []))
     return JudgedCase(
         case_id=case.id,
         category=case.category,
         question=case.question,
-        answer="",
+        answer=response.answer if response else "",
         refused=False,
-        retrieved_sources=[],
+        retrieved_sources=retrieved_sources,
         cited_sources=[],
         facts_found=[],
         facts_missing=case.expected_key_facts,
-        retrieval_ok=not case.expected_sources,
+        retrieval_ok=all(source in retrieved_sources for source in case.expected_sources),
         citation_ok=(
             case.category == "out_of_scope" or not case.expected_sources
         ),
@@ -1195,6 +1309,9 @@ def _failed_judgment(case: EvalCase, error: Exception) -> JudgedCase:
         passed=False,
         disagreement=False,
         failure_category="prompt_defect",
+        failure_reasons=["execution_error"],
+        execution_error=detail,
+        grounding_method="execution_error",
         notes="timeout" if _is_timeout(error) else f"agent.answer failed: {detail}",
     )
 

@@ -894,3 +894,26 @@ def test_pipeline_stops_at_runtime_budget_before_intake(
     assert usage["total_requests"] == 0
     assert usage["budget_exhausted"] is True
     assert usage["exhaustion_reason"] == "maximum runtime exceeded"
+
+
+
+def test_report_keeps_hybrid_policy_separate_from_llm_grounded_quality(tmp_path):
+    scores = {
+        "optimization_judge_mode": "deterministic",
+        "optimization_evaluation_complete": True,
+        "quality_evaluation_complete": True,
+        "final_quality_mode": "hybrid_policy",
+        "final_llm_grounded_quality_score": None,
+        "final_hybrid_policy_score": 0.5,
+        "final_grounding_coverage": {"llm": 1, "deterministic": 1, "skipped": 0, "execution_error": 0},
+    }
+    (tmp_path / "evaluation_scores.json").write_text(json.dumps(scores), encoding="utf-8")
+    (tmp_path / "final_results.json").write_text(json.dumps([{"passed": True}, {"passed": False}]), encoding="utf-8")
+    write_report(tmp_path)
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    card = json.loads((tmp_path / "scorecard.json").read_text(encoding="utf-8"))
+    assert "Final hybrid-policy score: 50.0%" in text
+    assert "Final grounding coverage: llm 1, deterministic 1, skipped 0, execution error 0" in text
+    assert "Final LLM-grounded quality score: unavailable" in text
+    assert card["pass_rate_type"] == "hybrid_policy"
+    assert card["pass_rate"] == 0.5
