@@ -158,6 +158,70 @@ def test_chunk_sampling_avoids_reuse_and_lists_prior_questions(
     assert len(set(sampled_answerable_chunks[:3])) == 3
 
 
+def test_multidoc_generation_uses_the_most_similar_cross_document_pair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared = "orchid calibration procedure " * 18
+    docs = [
+        Doc(
+            doc_id="doc_0.txt",
+            kind="text",
+            text=f"{shared} Details for the first procedure are included.",
+            path="doc_0.txt",
+        ),
+        Doc(
+            doc_id="doc_1.txt",
+            kind="text",
+            text=f"{shared} Details for the second procedure are included.",
+            path="doc_1.txt",
+        ),
+        Doc(
+            doc_id="doc_2.txt",
+            kind="text",
+            text=("volcano altitude geology measurement " * 18)
+            + "Details for the third document are included.",
+            path="doc_2.txt",
+        ),
+        Doc(
+            doc_id="doc_3.txt",
+            kind="text",
+            text=("botany ecosystem biodiversity habitat " * 18)
+            + "A separate document about plant habitats.",
+            path="doc_3.txt",
+        ),
+        Doc(
+            doc_id="doc_4.txt",
+            kind="text",
+            text=("astronomy telescope galaxy orbit " * 18)
+            + "A separate document about observing galaxies.",
+            path="doc_4.txt",
+        ),
+    ]
+    multidoc_pairs: list[tuple[str, str]] = []
+
+    def capture_multidoc(
+        prompt_file: str,
+        variables: dict[str, str | int],
+        schema: type[GenItems] | type[OOSItems],
+    ) -> GenItems | OOSItems:
+        if prompt_file == "evalgen_multidoc.md":
+            multidoc_pairs.append(
+                (str(variables["doc_id_a"]), str(variables["doc_id_b"]))
+            )
+        return _mock_call_json(prompt_file, variables, schema)
+
+    monkeypatch.setattr(evalgen, "call_json", capture_multidoc)
+
+    evalgen.generate_evals_with_provenance(
+        docs,
+        requirements=None,
+        n_target=12,
+        seed=7,
+    )
+
+    assert multidoc_pairs == [("doc_0.txt", "doc_1.txt")]
+
+
 def test_raises_when_more_than_half_of_generation_calls_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

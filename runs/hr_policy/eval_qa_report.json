@@ -1,0 +1,114 @@
+{
+  "generated": 40,
+  "kept": 21,
+  "dropped": [
+    {
+      "case_id": "round_1_ans_002",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Expense claims are reimbursed within 10 working days']"
+    },
+    {
+      "case_id": "round_1_multi_001",
+      "reason": "not_truly_multidoc",
+      "detail": "Expected facts do not appear in both source chunks."
+    },
+    {
+      "case_id": "round_1_multi_002",
+      "reason": "not_truly_multidoc",
+      "detail": "Expected facts do not appear in both source chunks."
+    },
+    {
+      "case_id": "round_1_amb_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Submit leave requests at least 10 working days in advance', 'Annual leave requests should be submitted through the HR Portal']"
+    },
+    {
+      "case_id": "round_1_oos_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_002",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Expense claims are reimbursed within 10 working days']"
+    },
+    {
+      "case_id": "round_2_ans_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_005",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_006",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_007",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_008",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_009",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_ans_010",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_multi_001",
+      "reason": "not_truly_multidoc",
+      "detail": "Expected facts do not appear in both source chunks."
+    },
+    {
+      "case_id": "round_2_multi_002",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Expense claims must be submitted within 30 days of returning from the trip', 'Expense claims must include original receipts for any item over 25 USD']"
+    },
+    {
+      "case_id": "round_2_amb_001",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Core hours are 10:00 AM to 4:00 PM']"
+    },
+    {
+      "case_id": "round_2_amb_003",
+      "reason": "fact_not_in_source",
+      "detail": "Expected facts not found in provenance: ['Submit leave requests at least 10 working days']"
+    },
+    {
+      "case_id": "round_2_oos_001",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    },
+    {
+      "case_id": "round_2_oos_003",
+      "reason": "duplicate",
+      "detail": "Question is near-duplicate of an earlier kept question."
+    }
+  ],
+  "kept_by_category": {
+    "answerable": 11,
+    "out_of_scope": 7,
+    "edge_ambiguous": 3,
+    "edge_multidoc": 0
+  },
+  "dropped_by_reason": {
+    "fact_not_in_source": 6,
+    "not_truly_multidoc": 3,
+    "duplicate": 10
+  },
+  "rounds_used": 2,
+  "target_met": true
+}

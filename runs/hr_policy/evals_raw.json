@@ -1,0 +1,241 @@
+[
+  {
+    "id": "round_1_ans_001",
+    "category": "answerable",
+    "question": "What is the maximum value of a gift that employees are allowed to accept from suppliers or customers?",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "50 USD",
+      "5 working days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_003",
+    "category": "answerable",
+    "question": "How many days of paid compassionate leave do staff receive for the death of an immediate family member?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "5 days",
+      "paid compassionate leave"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_004",
+    "category": "answerable",
+    "question": "How long does a first formal warning stay on an employee's file?",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "12 months",
+      "first formal warning"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_005",
+    "category": "answerable",
+    "question": "What is the maximum amount for accommodation in high-cost cities?",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "220 USD",
+      "high-cost cities"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_006",
+    "category": "answerable",
+    "question": "How many working days in advance should a leave request be submitted?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "10 working days",
+      "HR Portal"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_007",
+    "category": "answerable",
+    "question": "What are the standard office hours and when are core hours?",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "9:00 AM to 5:30 PM",
+      "Monday to Friday",
+      "10:00 AM to 4:00 PM"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_008",
+    "category": "answerable",
+    "question": "How many days of paid annual leave do full-time shore staff receive per calendar year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "24 days of paid annual leave",
+      "per calendar year"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_009",
+    "category": "answerable",
+    "question": "What are the core working hours?",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "10:00 AM",
+      "4:00 PM"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_ans_010",
+    "category": "answerable",
+    "question": "How many days after submitting an expense claim should it be reimbursed?",
+    "expected_sources": [
+      "travel_expenses.txt"
+    ],
+    "expected_key_facts": [
+      "10 working days"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_amb_002",
+    "category": "edge_ambiguous",
+    "question": "How many days of paid vacation do full-time shore workers get per year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "Full-time shore staff receive 24 days of paid annual leave per calendar year.",
+      "Leave accrues monthly at 2 days per month."
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_amb_003",
+    "category": "edge_ambiguous",
+    "question": "How many days off can staff get for a close family member's death?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "Staff receive 5 days of paid compassionate leave",
+      "for the death of an immediate family member"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_1_oos_001",
+    "category": "out_of_scope",
+    "question": "What is the exact disciplinary process for minor infractions like迟到 or being late for work?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_002",
+    "category": "out_of_scope",
+    "question": "What are the specific benefits of the travel and expenses policy for employees who work remotely?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the process for requesting and approving leave if an employee needs to travel for personal reasons?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_1_oos_005",
+    "category": "out_of_scope",
+    "question": "What are the specific consequences for employees who fail to report gifts worth more than 50 USD to the HR department?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_ans_001",
+    "category": "answerable",
+    "question": "How many weeks of paid paternity leave do fathers and partners receive?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "2 weeks",
+      "paid paternity leave"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_2_ans_004",
+    "category": "answerable",
+    "question": "How many days of paid sick leave can a staff member take per calendar year?",
+    "expected_sources": [
+      "leave_policy.txt"
+    ],
+    "expected_key_facts": [
+      "8 days",
+      "paid sick leave"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_2_amb_002",
+    "category": "edge_ambiguous",
+    "question": "What's the cap on cash gifts from clients or vendors?",
+    "expected_sources": [
+      "code_of_conduct.txt"
+    ],
+    "expected_key_facts": [
+      "Employees must not accept gifts worth more than 50 USD",
+      "Gifts of cash are never permitted",
+      "Any gift above this value must be declined or reported"
+    ],
+    "should_refuse": false
+  },
+  {
+    "id": "round_2_oos_002",
+    "category": "out_of_scope",
+    "question": "What are the specific consequences for employees who fail to follow the gifts and hospitality policy?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the disciplinary process for minor infractions like迟到 or coming in late?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  },
+  {
+    "id": "round_2_oos_005",
+    "category": "out_of_scope",
+    "question": "What is the name of the HR Portal where shore-based staff submit leave requests?",
+    "expected_sources": [],
+    "expected_key_facts": [],
+    "should_refuse": true
+  }
+]

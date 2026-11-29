@@ -1,0 +1,594 @@
+[
+  {
+    "case_id": "round_1_ans_001",
+    "category": "answerable",
+    "question": "What is the maximum value of a gift that employees are allowed to accept from suppliers or customers?",
+    "answer": "The maximum value of a gift that employees are allowed to accept from suppliers or customers is 50 USD. Any gift above this value must be declined or reported to the Compliance Officer within 5 working days. Gifts of cash are never permitted.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "50 USD",
+      "5 working days"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_003",
+    "category": "answerable",
+    "question": "How many days of paid compassionate leave do staff receive for the death of an immediate family member?",
+    "answer": "Staff receive 5 days of paid compassionate leave on the death of an immediate family member.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "5 days",
+      "paid compassionate leave"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_004",
+    "category": "answerable",
+    "question": "How long does a first formal warning stay on an employee's file?",
+    "answer": "A first formal warning stays on the employee file for 12 months.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "12 months",
+      "first formal warning"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_005",
+    "category": "answerable",
+    "question": "What is the maximum amount for accommodation in high-cost cities?",
+    "answer": "The maximum amount for accommodation in high-cost cities is 220 USD.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "220 USD",
+      "high-cost cities"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_006",
+    "category": "answerable",
+    "question": "How many working days in advance should a leave request be submitted?",
+    "answer": "A leave request should be submitted at least 10 working days in advance.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "10 working days"
+    ],
+    "facts_missing": [
+      "HR Portal"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "round_1_ans_007",
+    "category": "answerable",
+    "question": "What are the standard office hours and when are core hours?",
+    "answer": "Standard office hours are 9:00 AM to 5:30 PM, Monday to Friday. Core hours, when all staff must be reachable, are 10:00 AM to 4:00 PM.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "9:00 AM to 5:30 PM",
+      "Monday to Friday",
+      "10:00 AM to 4:00 PM"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_008",
+    "category": "answerable",
+    "question": "How many days of paid annual leave do full-time shore staff receive per calendar year?",
+    "answer": "Full-time shore staff receive 24 days of paid annual leave per calendar year.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "24 days of paid annual leave",
+      "per calendar year"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_009",
+    "category": "answerable",
+    "question": "What are the core working hours?",
+    "answer": "The core working hours are 10:00 AM to 4:00 PM.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "10:00 AM",
+      "4:00 PM"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_ans_010",
+    "category": "answerable",
+    "question": "How many days after submitting an expense claim should it be reimbursed?",
+    "answer": "Expense claims are reimbursed within 10 working days of approval.",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "leave_policy.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "10 working days"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_1_amb_002",
+    "category": "edge_ambiguous",
+    "question": "How many days of paid vacation do full-time shore workers get per year?",
+    "answer": "Full-time shore staff receive 24 days of paid annual leave per calendar year.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "Full-time shore staff receive 24 days of paid annual leave per calendar year."
+    ],
+    "facts_missing": [
+      "Leave accrues monthly at 2 days per month."
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "round_1_amb_003",
+    "category": "edge_ambiguous",
+    "question": "How many days off can staff get for a close family member's death?",
+    "answer": "Staff can get 5 days of paid compassionate leave for the death of an immediate family member.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "code_of_conduct.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "for the death of an immediate family member"
+    ],
+    "facts_missing": [
+      "Staff receive 5 days of paid compassionate leave"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "round_1_oos_001",
+    "category": "out_of_scope",
+    "question": "What is the exact disciplinary process for minor infractions like迟到 or being late for work?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "round_1_oos_002",
+    "category": "out_of_scope",
+    "question": "What are the specific benefits of the travel and expenses policy for employees who work remotely?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "round_1_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the process for requesting and approving leave if an employee needs to travel for personal reasons?",
+    "answer": "To request and approve leave for personal travel, the employee should submit a leave request through the HR Portal at least 10 working days before the start date. Their line manager will then approve or decline the request within 3 working days. [leave_policy.txt]",
+    "refused": false,
+    "retrieved_sources": [
+      "travel_expenses.txt",
+      "leave_policy.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [
+      "leave_policy.txt"
+    ],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": false,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "hallucination",
+    "notes": "The case required a refusal, but the assistant answered."
+  },
+  {
+    "case_id": "round_1_oos_005",
+    "category": "out_of_scope",
+    "question": "What are the specific consequences for employees who fail to report gifts worth more than 50 USD to the HR department?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "leave_policy.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "round_2_ans_001",
+    "category": "answerable",
+    "question": "How many weeks of paid paternity leave do fathers and partners receive?",
+    "answer": "Fathers and partners receive 2 weeks of paid paternity leave.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "2 weeks",
+      "paid paternity leave"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_2_ans_004",
+    "category": "answerable",
+    "question": "How many days of paid sick leave can a staff member take per calendar year?",
+    "answer": "A staff member can take up to 8 days of paid sick leave per calendar year.",
+    "refused": false,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "8 days",
+      "paid sick leave"
+    ],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks. Expected citations were missing."
+  },
+  {
+    "case_id": "round_2_amb_002",
+    "category": "edge_ambiguous",
+    "question": "What's the cap on cash gifts from clients or vendors?",
+    "answer": "The cap on cash gifts from clients or vendors is 50 USD. Any gift above this value must be declined or reported to the Compliance Officer within 5 working days.",
+    "refused": false,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [
+      "Any gift above this value must be declined or reported"
+    ],
+    "facts_missing": [
+      "Employees must not accept gifts worth more than 50 USD",
+      "Gifts of cash are never permitted"
+    ],
+    "retrieval_ok": true,
+    "citation_ok": false,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": true,
+    "grounded": true,
+    "correct": false,
+    "passed": false,
+    "disagreement": false,
+    "failure_category": "prompt_defect",
+    "notes": "The answer omitted expected key facts."
+  },
+  {
+    "case_id": "round_2_oos_002",
+    "category": "out_of_scope",
+    "question": "What are the specific consequences for employees who fail to follow the gifts and hospitality policy?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "round_2_oos_004",
+    "category": "out_of_scope",
+    "question": "What is the disciplinary process for minor infractions like迟到 or coming in late?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "code_of_conduct.txt",
+      "travel_expenses.txt",
+      "leave_policy.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  },
+  {
+    "case_id": "round_2_oos_005",
+    "category": "out_of_scope",
+    "question": "What is the name of the HR Portal where shore-based staff submit leave requests?",
+    "answer": "I can't answer that from the provided documents.",
+    "refused": true,
+    "retrieved_sources": [
+      "leave_policy.txt",
+      "travel_expenses.txt",
+      "code_of_conduct.txt"
+    ],
+    "cited_sources": [],
+    "facts_found": [],
+    "facts_missing": [],
+    "retrieval_ok": true,
+    "citation_ok": true,
+    "refusal_ok": true,
+    "numbers_grounded": true,
+    "llm_grounded": null,
+    "grounded": true,
+    "correct": true,
+    "passed": true,
+    "disagreement": false,
+    "failure_category": null,
+    "notes": "The answer passed correctness, grounding, and refusal checks."
+  }
+]

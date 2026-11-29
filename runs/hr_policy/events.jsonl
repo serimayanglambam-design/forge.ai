@@ -1,0 +1,7 @@
+{"stage": "load docs and chunk", "status": "done", "seconds": 0.001207900233566761, "timestamp": "2026-11-28T23:44:28.382038+00:00"}
+{"stage": "intake", "status": "done", "seconds": 43.70980879990384, "timestamp": "2026-11-28T23:45:12.093285+00:00"}
+{"stage": "groundability", "status": "done", "seconds": 44.03555309958756, "timestamp": "2026-11-28T23:45:56.128407+00:00"}
+{"stage": "generate agent", "status": "done", "seconds": 24.299636600073427, "timestamp": "2026-11-28T23:46:20.432549+00:00"}
+{"stage": "generate and filter evaluations", "status": "done", "seconds": 332.7591725997627, "timestamp": "2026-11-28T23:51:53.182701+00:00"}
+{"stage": "optimize agent", "status": "done", "seconds": 2813.4895447003655, "timestamp": "2026-11-29T00:38:46.681789+00:00"}
+{"stage": "write report", "status": "done", "seconds": 0.06122720008715987, "timestamp": "2026-11-29T00:38:46.754608+00:00"}

@@ -148,6 +148,96 @@ def test_generator_uses_csv_retrieval_size_and_csv_tool_guard(
     assert result.retrieval.chunk_size == 600
 
 
+def test_generator_tool_guards_use_only_brief_and_answer_topics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, object],
+        schema: type[Any],
+    ) -> GeneratedAgent:
+        return GeneratedAgent(
+            system_prompt="Use supplied passages.",
+            tools=["get_weather", "calculator", "current_date"],
+            tool_justification={
+                "get_weather": "Check weather conditions for the requested location.",
+                "calculator": "Calculate totals from listed quantities.",
+                "current_date": "Check the current date for deadlines.",
+            },
+        )
+
+    monkeypatch.setattr(generator, "call_json", fake_call_json)
+    requirements = _requirements(
+        scope="Give a clear answer.",
+        tone="Discuss weather, calculations, and deadlines warmly.",
+        must_answer_topics=["Explain the record contents"],
+        must_refuse_topics=["weather forecast"],
+        groundability_notes="Calculations and today's date are not covered.",
+    )
+
+    result = generator.generate_agent(
+        requirements,
+        [_doc()],
+        name="records_assistant",
+        brief="Summarize the records.",
+    )
+
+    assert result.tools == []
+    assert "dropped:get_weather" in result.tool_justification
+    assert "dropped:calculator" in result.tool_justification
+    assert "dropped:current_date" in result.tool_justification
+
+
+def test_current_date_guard_requires_a_specific_whole_word_trigger() -> None:
+    requirements = _requirements(
+        must_answer_topics=["Explain dates mentioned in the records"],
+    )
+    assert (
+        generator._tool_disallow_reason(
+            "current_date",
+            generator._tool_guard_text("", requirements),
+            [_doc()],
+        )
+        is not None
+    )
+
+    assert (
+        generator._tool_disallow_reason(
+            "current_date",
+            generator._tool_guard_text(
+                "Tell me how long until the due date.", requirements
+            ),
+            [_doc()],
+        )
+        is None
+    )
+
+
+def test_generator_drops_tools_with_generic_justifications(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_call_json(
+        prompt_file: str,
+        variables: dict[str, object],
+        schema: type[Any],
+    ) -> GeneratedAgent:
+        return GeneratedAgent(
+            system_prompt="Use supplied passages.",
+            tools=["calculator"],
+            tool_justification={"calculator": "Useful for assistant needs."},
+        )
+
+    monkeypatch.setattr(generator, "call_json", fake_call_json)
+    result = generator.generate_agent(
+        _requirements(must_answer_topics=["Calculate listed totals"]),
+        [_doc()],
+        name="records_assistant",
+    )
+
+    assert result.tools == []
+    assert "generic or missing" in result.tool_justification["dropped:calculator"]
+
+
 def test_groundability_moves_unsupported_topic_to_refusal_scope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -205,3 +295,17 @@ def test_groundability_deterministic_precheck_skips_llm_for_no_overlap(
 
     assert result.must_answer_topics == []
     assert result.unsupported_topics == ["unrelated terminology"]
+
+
+def test_intake_requirements_prompt_sets_document_grounded_constraints() -> None:
+    prompt = (
+        Path(__file__).resolve().parents[1]
+        / "forgeai"
+        / "prompts"
+        / "intake_requirements.md"
+    ).read_text(encoding="utf-8-sig")
+
+    assert "one sentence stating what questions" in prompt
+    assert "5 to 8 specific topics taken from the document overview" in prompt
+    assert "documents do NOT cover" in prompt
+    assert "Do not list topics that are present" in prompt

@@ -1,0 +1,16 @@
+{
+  "questions": [
+    "Who are the shore-based staff that this assistant will primarily support? Are they all employees, or do they include contractors and agency staff?",
+    "Should the assistant be formal, professional, and adhere strictly to the policies, or is a more casual tone acceptable for HR policy questions?",
+    "Are there specific HR policy questions that the assistant must refuse to answer, such as those related to disciplinary actions or sensitive personal information?",
+    "Which of the provided documents (code_of_conduct.txt, leave_policy.txt, travel_expenses.txt) should the assistant prioritize in its responses to shore staff? Are there any documents that should be excluded?",
+    "Are there any specific HR policies or topics that are more critical for shore staff to understand, such as dress code or travel expenses, that the assistant should focus on more than others?"
+  ],
+  "answers": [
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)",
+    "(not answered; use sensible defaults)"
+  ]
+}

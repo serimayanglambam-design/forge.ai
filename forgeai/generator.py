@@ -21,17 +21,46 @@ def _mentions(text: str, pattern: str) -> bool:
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
 
 
-def _requirements_text(requirements: Requirements) -> str:
+def _tool_guard_text(brief: str, requirements: Requirements) -> str:
     return "\n".join(
         (
-            requirements.scope,
-            requirements.audience,
-            requirements.tone,
+            brief,
             *requirements.must_answer_topics,
-            *requirements.must_refuse_topics,
-            *requirements.unsupported_topics,
-            requirements.groundability_notes,
         )
+    )
+
+
+_TOOL_JUSTIFICATION_TERMS: dict[str, str] = {
+    "calculator": (
+        r"\b(?:arithmetic|calculat\w*|numeric\w*|number\w*|quantit\w*|"
+        r"total\w*|cost\w*|price\w*|math)\b"
+    ),
+    "current_date": (
+        r"\b(?:date|time|today|deadline|expiry|expire|due|lead time)\b"
+    ),
+    "get_weather": r"\b(?:weather|forecast|temperature|climate)\b",
+    "csv_lookup": r"\b(?:csv|table|rows?|columns?|search|find|lookup)\b",
+}
+_GENERIC_JUSTIFICATION_WORDS = frozenset(
+    {
+        "assistant", "feature", "help", "helpful", "information", "needed",
+        "provide", "provides", "request", "requests", "support", "supports",
+        "task", "tool", "useful", "user", "users",
+    }
+)
+
+
+def _is_generic_justification(tool_name: str, justification: str) -> bool:
+    detail_words = [
+        word.casefold()
+        for word in re.findall(r"\b\w+\b", justification)
+        if len(word) > 2 and word.casefold() not in _GENERIC_JUSTIFICATION_WORDS
+    ]
+    purpose_pattern = _TOOL_JUSTIFICATION_TERMS.get(tool_name)
+    return (
+        len(detail_words) < 2
+        or purpose_pattern is None
+        or not _mentions(justification, purpose_pattern)
     )
 
 
@@ -71,20 +100,20 @@ def _fallback_system_prompt(requirements: Requirements) -> str:
 
 def _tool_disallow_reason(
     tool_name: str,
-    requirements_text: str,
+    tool_guard_text: str,
     docs: list[Doc],
 ) -> str | None:
     if tool_name == "csv_lookup" and not any(doc.kind == "csv" for doc in docs):
         return "No CSV document is available to search."
     if tool_name == "get_weather" and not _mentions(
-        requirements_text, r"\b(?:weather|forecast|temperature|climate)\b"
+        tool_guard_text, r"\b(?:weather|forecast|temperature|climate)\b"
     ):
         return (
             "The requirements do not mention weather, forecast, temperature, "
             "or climate."
         )
     if tool_name == "calculator" and not _mentions(
-        requirements_text,
+        tool_guard_text,
         r"\b(?:pricing|prices?|costs?|totals?|quantit(?:y|ies)|"
         r"calculations?|numeric comparison)\b",
     ):
@@ -93,12 +122,12 @@ def _tool_disallow_reason(
             "quantities, calculations, or numeric comparison."
         )
     if tool_name == "current_date" and not _mentions(
-        requirements_text,
-        r"\b(?:deadlines?|dates?|expiry|today|lead times?)\b",
+        tool_guard_text,
+        r"\b(?:deadline|expiry|expire|today|due date|lead time|how long until)\b",
     ):
         return (
-            "The requirements do not mention deadlines, dates, expiry, "
-            "today, or lead times."
+            "The brief and answer topics do not mention a deadline, expiry, "
+            "today, due date, lead time, or how long until."
         )
     return None
 
@@ -126,6 +155,7 @@ def generate_agent(
     requirements: Requirements,
     docs: list[Doc],
     name: str,
+    brief: str = "",
 ) -> AgentDefinition:
     """Generate an agent and enforce deterministic tool and retrieval policies."""
     retrieval = _retrieval_config(docs)
@@ -147,7 +177,7 @@ def generate_agent(
         logger.exception("Could not generate agent system prompt")
         return _fallback_definition(requirements, docs, name)
 
-    requirements_text = _requirements_text(requirements)
+    guard_text = _tool_guard_text(brief, requirements)
     allowed_tools: list[str] = []
     justifications: dict[str, str] = {}
     seen_tools: set[str] = set()
@@ -164,18 +194,22 @@ def generate_agent(
 
         disallow_reason = _tool_disallow_reason(
             tool_name,
-            requirements_text,
+            guard_text,
             docs,
         )
         if disallow_reason is not None:
             justifications[f"dropped:{tool_name}"] = f"Dropped: {disallow_reason}"
             continue
 
+        justification = generated.tool_justification.get(tool_name, "")
+        if _is_generic_justification(tool_name, justification):
+            justifications[f"dropped:{tool_name}"] = (
+                "Dropped: the tool justification is generic or missing."
+            )
+            continue
+
         allowed_tools.append(tool_name)
-        justifications[tool_name] = generated.tool_justification.get(
-            tool_name,
-            "Selected by the generated agent configuration.",
-        )
+        justifications[tool_name] = justification.strip()
 
     return AgentDefinition(
         name=name,

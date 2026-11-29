@@ -67,12 +67,15 @@ def test_run_factory_writes_events_and_reports_when_a_stage_fails(
         "check_groundability",
         lambda requirements, docs, chunks: requirements,
     )
+    generator_arguments: dict[str, object] = {}
 
     def failed_generator(
         requirements: Requirements,
         docs: list[Doc],
         name: str,
+        brief: str,
     ) -> AgentDefinition:
+        generator_arguments.update({"name": name, "brief": brief})
         raise RuntimeError("mock generator failure")
 
     monkeypatch.setattr(generator, "generate_agent", failed_generator)
@@ -129,7 +132,17 @@ def test_run_factory_writes_events_and_reports_when_a_stage_fails(
     assert "mock generator failure" in generator_event["error"]
     assert (out_path / "requirements_initial.json").is_file()
     assert (out_path / "requirements.json").is_file()
+    saved_requirements = json.loads(
+        (out_path / "requirements.json").read_text(encoding="utf-8")
+    )
+    assert saved_requirements["groundability_notes"]
     assert (out_path / "agent_v1.json").is_file()
+    saved_agent = json.loads((out_path / "agent_v1.json").read_text(encoding="utf-8"))
+    assert saved_agent["name"] == "answer_questions_from_the_supplied_records"
+    assert generator_arguments == {
+        "name": "answer_questions_from_the_supplied_records",
+        "brief": "Build a records assistant.",
+    }
     assert (out_path / "evals_raw.json").is_file()
     assert (out_path / "provenance.json").is_file()
     assert (out_path / "evals.json").is_file()

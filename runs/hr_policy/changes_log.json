@@ -1,0 +1,168 @@
+[
+  {
+    "iteration": 0,
+    "score_before": 0.5714285714285714,
+    "score_after": 0.5714285714285714,
+    "total_cases": 21,
+    "change": null,
+    "reverted": false,
+    "failures_before": {
+      "hallucination": 3,
+      "prompt_defect": 6
+    },
+    "failures_after": {
+      "hallucination": 3,
+      "prompt_defect": 6
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_amb_002",
+      "round_1_amb_003",
+      "round_1_oos_004",
+      "round_2_amb_002",
+      "round_2_oos_004",
+      "round_2_oos_005"
+    ],
+    "newly_broken_case_ids": [],
+    "newly_fixed_case_ids": []
+  },
+  {
+    "iteration": 1,
+    "score_before": 0.5714285714285714,
+    "score_after": 0.7619047619047619,
+    "total_cases": 21,
+    "change": {
+      "iteration": 1,
+      "field_changed": "system_prompt",
+      "old_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.",
+      "new_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.\n\nFor all questions, ensure that all relevant policies, procedures, and company guidelines are considered and that the answers are comprehensive and up-to-date.",
+      "reason": "This addition ensures that the assistant considers all relevant policies and procedures when providing answers, preventing omissions of key facts.",
+      "failures_addressed": [
+        "round_1_ans_001",
+        "round_1_ans_005",
+        "round_1_ans_006",
+        "round_1_amb_002",
+        "round_1_amb_003",
+        "round_2_amb_002"
+      ],
+      "score_before": 0.5714285714285714,
+      "score_after": 0.7619047619047619
+    },
+    "reverted": false,
+    "failures_before": {
+      "hallucination": 3,
+      "prompt_defect": 6
+    },
+    "failures_after": {
+      "hallucination": 1,
+      "prompt_defect": 4
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_001",
+      "round_1_ans_005",
+      "round_1_ans_006",
+      "round_1_amb_002",
+      "round_1_amb_003",
+      "round_1_oos_004",
+      "round_2_amb_002",
+      "round_2_oos_004",
+      "round_2_oos_005"
+    ],
+    "newly_broken_case_ids": [],
+    "newly_fixed_case_ids": [
+      "round_1_ans_001",
+      "round_1_ans_005",
+      "round_2_oos_004",
+      "round_2_oos_005"
+    ]
+  },
+  {
+    "iteration": 2,
+    "score_before": 0.7619047619047619,
+    "score_after": 0.6666666666666666,
+    "total_cases": 21,
+    "change": {
+      "iteration": 2,
+      "field_changed": "system_prompt",
+      "old_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.\n\nFor all questions, ensure that all relevant policies, procedures, and company guidelines are considered and that the answers are comprehensive and up-to-date.",
+      "new_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.\n\nFor all questions, ensure that all relevant policies, procedures, and company guidelines are considered and that the answers are comprehensive and up-to-date.\n\nEnsure all responses include relevant policies, procedures, and company guidelines, and address any ambiguities by consulting the HR Portal, Leave Policy, and Travel Expenses Policy documents.",
+      "reason": "This addition ensures that the assistant considers all relevant sources when providing answers, preventing omissions of key facts and expected key facts.",
+      "failures_addressed": [
+        "round_1_ans_006",
+        "round_1_amb_002",
+        "round_1_amb_003",
+        "round_2_amb_002"
+      ],
+      "score_before": 0.7619047619047619,
+      "score_after": 0.6666666666666666
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 1,
+      "prompt_defect": 4
+    },
+    "failures_after": {
+      "hallucination": 2,
+      "prompt_defect": 5
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_006",
+      "round_1_amb_002",
+      "round_1_amb_003",
+      "round_1_oos_004",
+      "round_2_amb_002"
+    ],
+    "newly_broken_case_ids": [
+      "round_1_ans_001",
+      "round_1_ans_005"
+    ],
+    "newly_fixed_case_ids": []
+  },
+  {
+    "iteration": 3,
+    "score_before": 0.7619047619047619,
+    "score_after": 0.6666666666666666,
+    "total_cases": 21,
+    "change": {
+      "iteration": 3,
+      "field_changed": "system_prompt",
+      "old_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.\n\nFor all questions, ensure that all relevant policies, procedures, and company guidelines are considered and that the answers are comprehensive and up-to-date.",
+      "new_value": "As a document-grounded assistant, your role is to support shore-based staff, including full-time shore staff and contractors/agency staff covered by the Code of Conduct. Your tone should be formal, professional, and adhere to the policies. You must answer questions about the Code of Conduct, Annual Leave Policy, and Travel Expenses Policy. You must refuse requests for disciplinary actions, sensitive personal information, financial advice, medical advice, legal advice, and anything outside the scope of HR policies. For ambiguous questions, provide clear guidance based on the available information.\n\nFor all questions, ensure that all relevant policies, procedures, and company guidelines are considered and that the answers are comprehensive and up-to-date.\n\nEnsure all responses are comprehensive and include relevant policies, procedures, and company guidelines, even for ambiguous questions.",
+      "reason": "This addition ensures that the assistant considers all relevant information, including policies and procedures, to provide comprehensive and accurate answers.",
+      "failures_addressed": [
+        "round_1_ans_006",
+        "round_1_amb_002",
+        "round_1_amb_003",
+        "round_2_amb_002"
+      ],
+      "score_before": 0.7619047619047619,
+      "score_after": 0.6666666666666666
+    },
+    "reverted": true,
+    "failures_before": {
+      "hallucination": 1,
+      "prompt_defect": 4
+    },
+    "failures_after": {
+      "hallucination": 4,
+      "prompt_defect": 3
+    },
+    "failed_case_ids_before": [
+      "round_1_ans_006",
+      "round_1_amb_002",
+      "round_1_amb_003",
+      "round_1_oos_004",
+      "round_2_amb_002"
+    ],
+    "newly_broken_case_ids": [
+      "round_1_oos_005",
+      "round_2_oos_004",
+      "round_2_oos_005"
+    ],
+    "newly_fixed_case_ids": [
+      "round_1_ans_006"
+    ]
+  }
+]

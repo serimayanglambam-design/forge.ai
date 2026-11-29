@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,10 +41,11 @@ def _fallback_requirements(brief: str) -> Requirements:
 def _fallback_agent(
     requirements: Requirements,
     docs: list[Doc],
+    name: str,
 ) -> AgentDefinition:
     has_csv = any(doc.kind == "csv" for doc in docs)
     return AgentDefinition(
-        name="Document Assistant",
+        name=name,
         system_prompt=(
             f"Answer questions within this scope: {requirements.scope}\n"
             "Use only facts stated in the supplied passages. Decline requests "
@@ -59,6 +61,14 @@ def _fallback_agent(
         tool_justification={},
         output_contract=OutputContract(),
     )
+
+
+def _agent_name(scope: str, out_dir: Path) -> str:
+    for source in (scope, out_dir.name):
+        words = re.findall(r"[a-z0-9]+", source.casefold())
+        if words:
+            return "_".join(words[:8])
+    return "assistant"
 
 
 def _write_json(path: Path, value: object) -> None:
@@ -243,16 +253,11 @@ def run_factory(
     )
 
     def run_groundability_stage() -> Requirements:
-        requirements = groundability.check_groundability(
+        return groundability.check_groundability(
             requirements_initial,
             docs,
             chunks,
         )
-        _write_json(
-            out_path / "requirements.json",
-            requirements.model_dump(mode="json"),
-        )
-        return requirements
 
     requirements = _run_stage(
         out_path,
@@ -261,15 +266,35 @@ def run_factory(
         requirements_initial,
         stages,
     )
+    if stages[-1]["status"] == "error":
+        requirements = requirements.model_copy(deep=True)
+    if not requirements.groundability_notes.strip():
+        if stages[-1]["status"] == "done":
+            topic_count = len(requirements_initial.must_answer_topics)
+            requirements.groundability_notes = (
+                f"Checked {topic_count} topics; all supported."
+                if topic_count
+                else "Checked 0 topics; no answer topics to assess."
+            )
+        else:
+            requirements.groundability_notes = (
+                "Groundability check failed; no topics were verified."
+            )
     _write_json(
         out_path / "requirements.json",
         requirements.model_dump(mode="json"),
     )
 
-    agent_fallback = _fallback_agent(requirements, docs)
+    agent_name = _agent_name(requirements.scope, out_path)
+    agent_fallback = _fallback_agent(requirements, docs, agent_name)
 
     def run_generator_stage() -> AgentDefinition:
-        agent = generator.generate_agent(requirements, docs, "Document Assistant")
+        agent = generator.generate_agent(
+            requirements,
+            docs,
+            agent_name,
+            brief=brief,
+        )
         _write_json(out_path / "agent_v1.json", agent.model_dump(mode="json"))
         return agent
 

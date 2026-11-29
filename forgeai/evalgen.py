@@ -8,6 +8,7 @@ from pathlib import Path
 import forgeai.evalqa as evalqa
 from forgeai.loader import Doc, Chunk, chunk, chunk_all
 from forgeai.llm import call_json
+from forgeai.retrieval import Retriever
 from forgeai.schemas import (
     EvalCase,
     EvalQAReport,
@@ -16,6 +17,7 @@ from forgeai.schemas import (
     OOSItem,
     OOSItems,
     Requirements,
+    RetrievalConfig,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,6 +67,38 @@ def _allocate_counts(n_target: int, available_doc_count: int) -> dict[str, int]:
                 break
 
     return counts
+
+
+def _rank_multidoc_pairs(
+    chunks_by_doc: list[tuple[str, list[Chunk]]],
+) -> list[tuple[Chunk, Chunk]]:
+    chunks = [
+        chunk_item
+        for _, doc_chunks in chunks_by_doc
+        for chunk_item in doc_chunks
+    ]
+    if len({chunk_item.doc_id for chunk_item in chunks}) < 2:
+        return []
+
+    retriever = Retriever(
+        chunks,
+        RetrievalConfig(method="bm25", top_k=len(chunks)),
+    )
+    ranked_pairs: dict[tuple[int, int], float] = {}
+    for source_index, source_chunk in enumerate(chunks):
+        for candidate, score in retriever.search(source_chunk.text):
+            if candidate.doc_id == source_chunk.doc_id:
+                continue
+            candidate_index = chunks.index(candidate)
+            pair = tuple(sorted((source_index, candidate_index)))
+            ranked_pairs[pair] = max(ranked_pairs.get(pair, float("-inf")), score)
+            break
+
+    ordered_pairs = sorted(
+        ranked_pairs.items(),
+        key=lambda item: (-item[1], item[0]),
+    )
+    return [(chunks[first], chunks[second]) for (first, second), _ in ordered_pairs]
 
 
 def generate_evals_with_provenance(
@@ -223,34 +257,17 @@ def generate_evals_with_provenance(
                 )
 
         if counts["multidoc"] and len(chunks_by_doc) > 1:
-            for _ in range(counts["multidoc"]):
-                unused_doc_indexes = [
-                    doc_index
-                    for doc_index, (doc_id, doc_chunks) in enumerate(chunks_by_doc)
-                    if any(
-                        chunk_use_counts[chunk_key(doc_id, chunk_item)] == 0
-                        for chunk_item in doc_chunks
-                    )
+            multidoc_pairs = _rank_multidoc_pairs(chunks_by_doc)
+            for pair_index in range(counts["multidoc"]):
+                if not multidoc_pairs:
+                    break
+                chunk_a, chunk_b = multidoc_pairs[
+                    pair_index % len(multidoc_pairs)
                 ]
-                if len(unused_doc_indexes) > 1:
-                    doc_index_a, doc_index_b = rng.sample(unused_doc_indexes, 2)
-                elif len(unused_doc_indexes) == 1:
-                    doc_index_a = unused_doc_indexes[0]
-                    doc_index_b = rng.choice(
-                        [
-                            index
-                            for index in range(len(chunks_by_doc))
-                            if index != doc_index_a
-                        ]
-                    )
-                else:
-                    doc_index_a, doc_index_b = rng.sample(
-                        range(len(chunks_by_doc)), 2
-                    )
-                doc_id_a, _ = chunks_by_doc[doc_index_a]
-                doc_id_b, _ = chunks_by_doc[doc_index_b]
-                chunk_a = take_least_used_chunk(doc_index_a)
-                chunk_b = take_least_used_chunk(doc_index_b)
+                doc_id_a = chunk_a.doc_id
+                doc_id_b = chunk_b.doc_id
+                chunk_use_counts[chunk_key(doc_id_a, chunk_a)] += 1
+                chunk_use_counts[chunk_key(doc_id_b, chunk_b)] += 1
                 generated = generate(
                     _PROMPT_MULTIDOC,
                     {
